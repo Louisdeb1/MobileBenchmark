@@ -1,0 +1,146 @@
+name: Build iPad apps (IPA)
+
+# Compiles every app under iPadApps/ (one folder = one app with a project.yml)
+# into an unsigned iPad .ipa, ready to be signed and installed with
+# Sideloadly, AltStore, SideStore, etc.
+
+on:
+  push:
+    paths:
+      - "iPadApps/**"
+      - ".github/workflows/build-ipad-apps.yml"
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: "Apps to build, comma separated (empty = all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipad-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Pick apps to build
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+      count: ${{ steps.pick.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          INPUT_APPS: ${{ github.event.inputs.apps }}
+        run: |
+          set -euo pipefail
+          all=()
+          for f in iPadApps/*/project.yml; do all+=("$(basename "$(dirname "$f")")"); done
+
+          selected=()
+          if [ "$EVENT" = "workflow_dispatch" ] && [ -n "${INPUT_APPS// /}" ]; then
+            IFS=',' read -ra wanted <<< "$INPUT_APPS"
+            for w in "${wanted[@]}"; do w="${w// /}"; [ -f "iPadApps/$w/project.yml" ] && selected+=("$w"); done
+          elif [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            changed="$(git diff --name-only "$BEFORE" "$AFTER")"
+            if echo "$changed" | grep -qE '^(\.github/workflows/build-ipad-apps\.yml|iPadApps/tools/)'; then
+              selected=("${all[@]}")
+            else
+              for a in "${all[@]}"; do
+                if echo "$changed" | grep -q "^iPadApps/$a/"; then selected+=("$a"); fi
+              done
+            fi
+          else
+            selected=("${all[@]}")
+          fi
+
+          json="$(printf '%s\n' "${selected[@]+"${selected[@]}"}" | jq -R . | jq -cs 'map(select(length > 0)) | {app: .}')"
+          echo "Apps to build: $json"
+          echo "matrix=$json" >> "$GITHUB_OUTPUT"
+          echo "count=$(echo "$json" | jq '.app | length')" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.app }}
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: iPadApps/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          command -v xcodegen || brew install xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (Release, iphoneos, unsigned)
+        run: |
+          set -o pipefail
+          if ! xcodebuild \
+              -project "${{ matrix.app }}.xcodeproj" \
+              -scheme "${{ matrix.app }}" \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              build > build.log 2>&1; then
+            echo "::group::Compiler errors"
+            grep -E "(error|fatal error):" build.log | sort -u | head -120 || true
+            echo "::endgroup::"
+            tail -60 build.log
+            exit 1
+          fi
+          echo "Warnings: $(grep -c 'warning:' build.log || true)"
+          grep -E "warning:" build.log | grep -v "appintentsmetadataprocessor" | sort -u | head -40 || true
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)"
+          test -d "$APP"
+          plutil -p "$APP/Info.plist" | grep -E 'CFBundle(Identifier|DisplayName|ShortVersionString)|MinimumOSVersion|UIDeviceFamily' -A2 || true
+          rm -rf out && mkdir -p out/Payload
+          ditto "$APP" "out/Payload/$(basename "$APP")"
+          (cd out && zip -qry "../${{ matrix.app }}.ipa" Payload)
+          ls -lh "${{ matrix.app }}.ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-ipa
+          path: iPadApps/${{ matrix.app }}/${{ matrix.app }}.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-build-log
+          path: iPadApps/${{ matrix.app }}/build.log
+          if-no-files-found: ignore
+          retention-days: 7
