@@ -176,8 +176,18 @@ struct GameDetailView: View {
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
+        if game.isIPA {
+            Button {
+                openFlareStore()
+            } label: {
+                Label("Signer avec FlareStore…", systemImage: "signature")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+        }
         Text(game.isIPA
-             ? "Choisis SideStore, AltStore, LiveContainer, TrollStore… dans la feuille de partage. Une fois le jeu installé, tu peux supprimer cette copie."
+             ? "SideStore, AltStore, LiveContainer, TrollStore : choisis-les dans la feuille de partage. FlareStore : sur son site, importe le fichier depuis Fichiers › Sur mon iPad › Ludothèque › Jeux. Une fois le jeu installé, tu peux supprimer cette copie."
              : "Choisis ton émulateur dans la feuille de partage. Le fichier est aussi visible dans l'app Fichiers › Sur mon iPad › Ludothèque › Jeux.")
             .font(.footnote)
             .foregroundStyle(.secondary)
@@ -239,7 +249,7 @@ struct GameDetailView: View {
                     .buttonStyle(.bordered)
                 }
             }
-            Text("Certains installateurs refusent les liens http. Dans ce cas, utilise « Copier sur l'iPad » puis « Installer avec… ». Pour TrollStore, active d'abord le schéma d'URL dans ses réglages.")
+            Text("Certains installateurs refusent les liens http. Dans ce cas, utilise « Copier sur l'iPad » puis « Installer avec… ». Pour TrollStore, active d'abord le schéma d'URL dans ses réglages. FlareStore signe sur ses propres serveurs, qui ne peuvent pas atteindre ton serveur local : copie d'abord le jeu sur l'iPad, puis touche « Signer avec FlareStore… ».")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -288,6 +298,12 @@ struct GameDetailView: View {
                 )
             }
         }
+    }
+
+    /// FlareStore n'a pas de schéma d'URL : on ouvre son site dans Safari, où l'on importe l'IPA copiée.
+    private func openFlareStore() {
+        guard let url = URL(string: "https://flarestore.app") else { return }
+        openURL(url)
     }
 
     private func present(_ title: String, _ message: String) {
