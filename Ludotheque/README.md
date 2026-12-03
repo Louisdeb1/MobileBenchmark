@@ -88,7 +88,7 @@ Tu peux aussi vérifier le serveur depuis Safari : `http://192.168.1.20:8765/?to
 L'IPA est compilée par GitHub Actions (workflow **Build Ludothèque IPA**) à chaque modification du
 dossier `Ludotheque/`.
 
-1. Dans l'onglet **Actions** du dépôt, ouvre le dernier run de « Build Ludothèque IPA » et télécharge l'artefact **Ludotheque-IPA**. C'est un zip contenant `Ludotheque.ipa`.
+1. Dans l'onglet **Actions** du dépôt, ouvre le dernier run de « Build Ludothèque IPA » et télécharge l'artefact **Ludotheque-IPA-…** (un par type de Mac, au contenu identique). C'est un zip contenant `Ludotheque.ipa`.
    - Autre option : lance le workflow à la main (*Run workflow*) en cochant « Publier aussi l'IPA dans une release ». Tu obtiens un lien direct vers l'IPA dans la release `ludotheque-latest`.
 2. L'IPA n'est pas signée. Installe-la avec ton outil habituel : **FlareStore** (voir ci-dessous), **SideStore**, **AltStore**, **Sideloadly** (depuis un PC ou un Mac) ou **TrollStore**.
 3. Au premier lancement, accepte l'accès au **réseau local**. Sans cette autorisation, l'app ne voit pas le serveur. Tu peux la réactiver plus tard dans Réglages › Confidentialité › Réseau local.
@@ -98,7 +98,7 @@ dossier `Ludotheque/`.
 
 **Installer Ludothèque elle-même**
 
-1. Récupère `Ludotheque.ipa` sur l'iPad. Tu peux ouvrir l'artefact **Ludotheque-IPA** dans Safari, connecté à GitHub : l'app Fichiers décompresse le zip. Tu peux aussi télécharger l'IPA depuis la release `ludotheque-latest`, si tu l'as publiée.
+1. Récupère `Ludotheque.ipa` sur l'iPad. Tu peux ouvrir l'artefact **Ludotheque-IPA-…** dans Safari, connecté à GitHub : l'app Fichiers décompresse le zip. Tu peux aussi télécharger l'IPA depuis la release `ludotheque-latest`, si tu l'as publiée.
 2. Dans FlareStore : **Settings › Certificates › Add Certificate**, ajoute ton `.p12` et ton `.mobileprovision`, si ce n'est pas déjà fait.
 3. Sur l'accueil de FlareStore, touche **+ Import** et choisis `Ludotheque.ipa`. Ensuite, onglet **Library** › l'IPA › **Sign** › **Install**, puis accepte la demande d'installation.
 4. Si l'installation n'aboutit pas, vérifie qu'aucun bloqueur de pub, VPN ou DNS ne bloque `*.flarestore.vip`.

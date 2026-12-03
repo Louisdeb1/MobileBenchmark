@@ -27,9 +27,15 @@ jobs:
         run: python3 -m unittest -v
 
   build-ipa:
-    name: Compilation de l'IPA
-    runs-on: macos-latest
+    # Les Mac ARM de GitHub sont parfois saturés (job jamais pris en charge) : on tente
+    # aussi un Mac Intel. Le premier disponible produit l'IPA (identique : arm64 pour iPad).
+    name: Compilation de l'IPA (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-latest]
     defaults:
       run:
         shell: bash
@@ -106,7 +112,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Ludotheque-IPA
+          name: Ludotheque-IPA-${{ matrix.runner }}
           path: Ludotheque.ipa
           if-no-files-found: error
           retention-days: 30
@@ -115,7 +121,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Ludotheque-build-log
+          name: Ludotheque-build-log-${{ matrix.runner }}
           path: build.log
           if-no-files-found: ignore
           retention-days: 7
@@ -123,14 +129,16 @@ jobs:
   release:
     name: Release ludotheque-latest
     needs: [server-tests, build-ipa]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+    # Une seule compilation réussie suffit.
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.publish_release && needs.server-tests.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Ludotheque-IPA
+          pattern: Ludotheque-IPA-*
+          merge-multiple: true
       - name: Publish pre-release
         env:
           GH_TOKEN: ${{ github.token }}
