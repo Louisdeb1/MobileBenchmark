@@ -94,23 +94,27 @@ dossier `Ludotheque/`.
 3. Au premier lancement, accepte l'accès au **réseau local**. Sans cette autorisation, l'app ne voit pas le serveur. Tu peux la réactiver plus tard dans Réglages › Confidentialité › Réseau local.
 4. Dans l'onglet **Serveur**, saisis l'adresse (`192.168.1.20:8765`) et le mot de passe, puis touche « Enregistrer et tester ».
 
-### Avec FlareStore
+### Avec l'app FlareStore
 
-FlareStore signe les IPA depuis son site ([flarestore.app](https://flarestore.app)), avec ton certificat
-(fichiers `.p12` et `.mobileprovision`).
+**Installer Ludothèque elle-même**
 
-1. **Récupère l'IPA sur l'iPad** :
-   - soit en ouvrant l'artefact **Ludotheque-IPA** dans Safari (connecté à GitHub) : l'app Fichiers décompresse le zip et tu obtiens `Ludotheque.ipa` ;
-   - soit avec un lien direct : lance le workflow à la main en cochant « Publier aussi l'IPA dans une release », puis copie le lien de `Ludotheque.ipa` dans la release `ludotheque-latest`.
-2. Dans le signeur FlareStore, importe l'IPA, soit en **fichier** depuis l'app Fichiers, soit par **URL** avec le lien de la release. Signe-la avec ton certificat, puis installe-la.
-3. Fais confiance au certificat : Réglages › Général › VPN et gestion de l'appareil.
-4. Si le certificat est révoqué (l'app ne s'ouvre plus), re-signe l'IPA avec un autre certificat et réinstalle-la. Rien d'important n'est perdu : Ludothèque ne garde sur l'iPad que des copies, tes jeux restent sur le serveur.
+1. Récupère `Ludotheque.ipa` sur l'iPad. Tu peux ouvrir l'artefact **Ludotheque-IPA** dans Safari, connecté à GitHub : l'app Fichiers décompresse le zip. Tu peux aussi télécharger l'IPA depuis la release `ludotheque-latest`, si tu l'as publiée.
+2. Dans FlareStore : **Settings › Certificates › Add Certificate**, ajoute ton `.p12` et ton `.mobileprovision`, si ce n'est pas déjà fait.
+3. Sur l'accueil de FlareStore, touche **+ Import** et choisis `Ludotheque.ipa`. Ensuite, onglet **Library** › l'IPA › **Sign** › **Install**, puis accepte la demande d'installation.
+4. Si l'installation n'aboutit pas, vérifie qu'aucun bloqueur de pub, VPN ou DNS ne bloque `*.flarestore.vip`.
 
-**Jeux IPA avec FlareStore** : FlareStore travaille depuis ses propres serveurs sur Internet, qui ne peuvent pas
-joindre ton serveur local (`192.168.x.x`). Les boutons d'installation directe ne fonctionnent donc pas avec lui.
-Dans Ludothèque, utilise plutôt **Copier sur l'iPad**, puis **Signer avec FlareStore…**, et importe le fichier
-depuis Fichiers › Sur mon iPad › Ludothèque › Jeux. Une fois le jeu installé, supprime la copie dans
-Ludothèque. Pour un gros jeu, l'envoi vers FlareStore dépend de ta connexion Internet montante.
+**Installer tes jeux IPA**
+
+- **Méthode 1, la source Ludothèque (la plus pratique).** Dans Ludothèque, onglet **Serveur**, touche « Copier le lien de la source ». Dans FlareStore, ajoute une source (*Repository*) et colle le lien. Tous les IPA de ton serveur apparaissent alors dans FlareStore, avec nom, version, taille et icône. Tu les installes depuis FlareStore, sans copie dans Ludothèque.
+- **Méthode 2, la copie.** Dans Ludothèque, ouvre le jeu et touche **Copier sur l'iPad**. Dans FlareStore, touche **+ Import** › Sur mon iPad › Ludothèque › Jeux › le jeu, puis **Library › Sign › Install**. Une fois le jeu installé, supprime la copie dans Ludothèque.
+
+> Deux points ne sont pas documentés par FlareStore. D'abord, il peut télécharger les IPA d'une source depuis
+> l'iPad, ce qui marche avec ton serveur local, ou via ses propres serveurs, qui ne voient pas ton réseau.
+> Ensuite, il peut accepter ou refuser les liens `http://`. Si la méthode 1 échoue, la méthode 2 fonctionne
+> dans tous les cas. Pour signer, FlareStore peut aussi envoyer l'IPA sur ses serveurs : avec un très gros
+> jeu, compte alors sur ta connexion Internet montante.
+
+Le lien de la source contient ton mot de passe (`?token=…`) : ne le partage pas.
 
 ## 3. Utilisation
 
@@ -119,7 +123,7 @@ Ludothèque. Pour un gros jeu, l'envoi vers FlareStore dépend de ta connexion I
   - *Copier sur l'iPad* : la copie est reprenable et continue en arrière-plan si tu changes d'app. L'app vérifie d'abord qu'il reste assez de place.
   - *Ouvrir dans un émulateur…* ou *Installer avec…* : la feuille de partage d'iPadOS propose PPSSPP, RetroArch, Delta, SideStore, LiveContainer, etc.
   - *Installer directement depuis le serveur* (IPA) : SideStore, AltStore ou TrollStore téléchargent l'IPA eux-mêmes, sans copie dans Ludothèque.
-  - *Signer avec FlareStore…* (IPA copiée) : ouvre le site de FlareStore, où tu importes le fichier depuis l'app Fichiers.
+  - *Copier le lien de la source* et *Copier le lien de l'IPA* (IPA) : à coller dans FlareStore ou un autre installateur.
   - *Supprimer de l'iPad* : la copie est effacée et le jeu reste sur le serveur.
 - **Sur l'iPad** : tout ce qui a été copié, avec la place occupée. Glisse une ligne pour la supprimer, ou utilise « Tout supprimer ».
 - **Transferts** : suivi des copies en cours, et **envoi de fichiers de l'iPad vers le serveur** (pour ranger un IPA, une ROM ou une sauvegarde d'émulateur).
@@ -157,3 +161,5 @@ API du serveur (en-tête `Authorization: Bearer <token>` ou paramètre `?token=`
 | `GET /api/folders` | dossiers, pour choisir où envoyer un fichier |
 | `GET`/`HEAD /files/<chemin>` | téléchargement, avec reprise (`Range`, `If-Range`) |
 | `PUT /files/<chemin>[?overwrite=1]` | envoi d'un fichier vers le serveur |
+| `GET /source.json` | source au format AltStore (FlareStore, SideStore, Feather, ESign…) listant les IPA |
+| `GET /icons/<chemin.ipa>` | icône extraite de l'IPA |

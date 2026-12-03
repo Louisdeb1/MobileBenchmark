@@ -14,6 +14,7 @@ from urllib.parse import quote
 import ludotheque_server as srv
 
 TOKEN = "secret-éà"
+ICON_BIG = b"\x89PNG\r\n\x1a\n" + b"icon" * 100
 
 
 def make_ipa(path, name="Super Jeu", bundle="com.exemple.superjeu", version="2.1"):
@@ -23,10 +24,14 @@ def make_ipa(path, name="Super Jeu", bundle="com.exemple.superjeu", version="2.1
         "CFBundleVersion": "42",
         "CFBundleDisplayName": name,
         "MinimumOSVersion": "15.0",
+        "CFBundleIcons": {"CFBundlePrimaryIcon": {"CFBundleIconFiles": ["AppIcon60x60"]}},
     }
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("Payload/Jeu.app/Info.plist", plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
         archive.writestr("Payload/Jeu.app/Jeu", b"\xcf\xfa\xed\xfe" + b"\0" * 100)
+        archive.writestr("Payload/Jeu.app/AppIcon60x60@2x.png", ICON_BIG)
+        archive.writestr("Payload/Jeu.app/AppIcon60x60.png", b"\x89PNG small")
+        archive.writestr("Payload/Jeu.app/Assets/Other.png", b"\x89PNG" + b"x" * 5000)
 
 
 class ServerTestCase(unittest.TestCase):
@@ -141,6 +146,51 @@ class LibraryTests(ServerTestCase):
         self.assertIn("God of War", data.decode())
         resp, data = self.request("GET", "/", auth=False)
         self.assertIn("protégé", data.decode())
+
+
+class SourceTests(ServerTestCase):
+    def test_icon_field_and_endpoint(self):
+        games = {g["path"]: g for g in self.get_json("/api/games")["games"]}
+        ipa = games["iOS/superjeu_decrypted.ipa"]
+        self.assertEqual(ipa["icon"], "iOS/superjeu_decrypted.ipa")
+        self.assertNotIn("iconEntry", ipa["ipa"])
+        self.assertIsNone(games["loose.iso"]["icon"])
+        resp, data = self.request("GET", "/icons/" + quote("iOS/superjeu_decrypted.ipa"))
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(resp.getheader("Content-Type"), "image/png")
+        self.assertEqual(data, ICON_BIG)
+        resp, _ = self.request("GET", "/icons/" + quote("PS2/God of War.iso"))
+        self.assertEqual(resp.status, 404)
+
+    def test_altstore_source(self):
+        resp, data = self.request("GET", "/source.json?token=" + quote(TOKEN), auth=False,
+                                  headers={"Host": "192.168.1.20:8765"})
+        self.assertEqual(resp.status, 200)
+        source = json.loads(data)
+        self.assertIn("Test", source["name"])
+        self.assertEqual(len(source["apps"]), 1)
+        app = source["apps"][0]
+        self.assertEqual(app["name"], "Super Jeu")
+        self.assertEqual(app["bundleIdentifier"], "com.exemple.superjeu")
+        expected = "http://192.168.1.20:8765/files/iOS/superjeu_decrypted.ipa?token=" + quote(TOKEN, safe="")
+        self.assertEqual(app["downloadURL"], expected)
+        self.assertEqual(app["versions"][0]["downloadURL"], expected)
+        self.assertEqual(app["versions"][0]["version"], "2.1")
+        self.assertEqual(app["versions"][0]["size"], app["size"])
+        self.assertTrue(app["iconURL"].startswith("http://192.168.1.20:8765/icons/"))
+
+    def test_source_download_url_works(self):
+        source = self.get_json("/source.json")
+        url = source["apps"][0]["downloadURL"]
+        path = url.split("127.0.0.1:%d" % self.port, 1)[1]
+        resp, data = self.request("GET", path, auth=False)
+        self.assertEqual(resp.status, 200)
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            self.assertIn("Payload/Jeu.app/Info.plist", archive.namelist())
+
+    def test_source_requires_token(self):
+        resp, _ = self.request("GET", "/source.json", auth=False)
+        self.assertEqual(resp.status, 401)
 
 
 class AuthTests(ServerTestCase):

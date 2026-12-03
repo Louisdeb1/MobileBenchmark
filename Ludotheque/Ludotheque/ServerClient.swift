@@ -47,10 +47,7 @@ struct ServerClient {
     /// URL d'un fichier du serveur. `tokenInQuery` sert aux clients qui ne peuvent pas
     /// envoyer d'en-tête (images, installateurs d'IPA).
     func fileURL(for relativePath: String, overwrite: Bool = false, tokenInQuery: Bool = false) -> URL {
-        let encodedPath = relativePath
-            .split(separator: "/", omittingEmptySubsequences: true)
-            .map { Self.encode(String($0)) }
-            .joined(separator: "/")
+        let encodedPath = Self.encodePath(relativePath)
         var query: [String: String] = [:]
         if overwrite {
             query["overwrite"] = "1"
@@ -59,6 +56,27 @@ struct ServerClient {
             query["token"] = token
         }
         return url("/files/" + encodedPath, query: query)
+    }
+
+    /// Icône extraite d'une IPA par le serveur.
+    func iconURL(for relativePath: String) -> URL {
+        url("/icons/" + Self.encodePath(relativePath), query: tokenQuery)
+    }
+
+    /// Source au format AltStore à ajouter dans FlareStore, SideStore, Feather…
+    var sourceURL: URL {
+        url("/source.json", query: tokenQuery)
+    }
+
+    private var tokenQuery: [String: String] {
+        token.isEmpty ? [:] : ["token": token]
+    }
+
+    static func encodePath(_ relativePath: String) -> String {
+        relativePath
+            .split(separator: "/", omittingEmptySubsequences: true)
+            .map { encode(String($0)) }
+            .joined(separator: "/")
     }
 
     func authorizedRequest(_ url: URL, method: String = "GET") -> URLRequest {

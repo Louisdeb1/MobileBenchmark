@@ -88,6 +88,11 @@ struct CoverView: View {
         return client.fileURL(for: cover, tokenInQuery: true)
     }
 
+    private var iconURL: URL? {
+        guard let icon = game.icon, let client else { return nil }
+        return client.iconURL(for: icon)
+    }
+
     private var placeholder: some View {
         let color = PlatformStyle.color(game.platform)
         return ZStack {
@@ -97,8 +102,22 @@ struct CoverView: View {
                 endPoint: .bottomTrailing
             )
             VStack(spacing: 10) {
-                Image(systemName: PlatformStyle.symbol(game.platform))
-                    .font(.system(size: 38, weight: .semibold))
+                if let iconURL {
+                    AsyncImage(url: iconURL) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFit()
+                        } else {
+                            Image(systemName: PlatformStyle.symbol(game.platform))
+                                .font(.system(size: 38, weight: .semibold))
+                        }
+                    }
+                    .frame(width: 72, height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
+                } else {
+                    Image(systemName: PlatformStyle.symbol(game.platform))
+                        .font(.system(size: 38, weight: .semibold))
+                }
                 Text(game.name)
                     .font(.headline)
                     .multilineTextAlignment(.center)

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     private enum TestResult {
@@ -13,6 +14,7 @@ struct SettingsView: View {
     @State private var token = ""
     @State private var testing = false
     @State private var result: TestResult?
+    @State private var sourceCopied = false
 
     private var appVersion: String {
         let info = Bundle.main.infoDictionary
@@ -75,9 +77,31 @@ struct SettingsView: View {
                     }
                 }
 
+                if let client = settings.client {
+                    Section {
+                        Text(client.sourceURL.absoluteString)
+                            .font(.footnote.monospaced())
+                            .textSelection(.enabled)
+                            .lineLimit(3)
+                        Button {
+                            UIPasteboard.general.string = client.sourceURL.absoluteString
+                            sourceCopied = true
+                        } label: {
+                            Label(
+                                sourceCopied ? "Lien copié" : "Copier le lien de la source",
+                                systemImage: sourceCopied ? "checkmark.circle.fill" : "doc.on.doc"
+                            )
+                        }
+                    } header: {
+                        Text("Source pour FlareStore")
+                    } footer: {
+                        Text("Dans FlareStore, ajoute une source (Repository) et colle ce lien : tous les IPA de ton serveur y apparaissent, prêts à être signés et installés. Le lien contient ton mot de passe, ne le partage pas. Il marche aussi avec SideStore, Feather ou ESign.")
+                    }
+                }
+
                 Section("Comment ça marche") {
                     Text("iPadOS n'autorise aucune app à se lancer directement depuis un disque réseau : un jeu doit être sur l'iPad pour tourner. Ludothèque garde donc toute ta collection sur le serveur et ne copie sur l'iPad que le jeu auquel tu veux jouer, puis le supprime quand tu as fini.")
-                    Text("Jeux iOS (IPA) : copie-les puis installe-les avec SideStore, AltStore, LiveContainer ou TrollStore.")
+                    Text("Jeux iOS (IPA) : installe-les avec FlareStore grâce à la source Ludothèque ci-dessus, ou copie-les sur l'iPad puis importe-les dans FlareStore, SideStore, AltStore, LiveContainer ou TrollStore.")
                     Text("Jeux d'émulateur (ISO, ROM…) : copie-les puis ouvre-les dans ton émulateur (PPSSPP, RetroArch, Delta…).")
                     Text("Jeux PC : si ton serveur a une carte graphique, joue en streaming avec Sunshine (sur le serveur) et Moonlight (sur l'iPad). Aucune place n'est utilisée sur l'iPad.")
                 }
@@ -91,6 +115,7 @@ struct SettingsView: View {
             .onAppear {
                 address = settings.serverAddress
                 token = settings.token
+                sourceCopied = false
             }
         }
     }

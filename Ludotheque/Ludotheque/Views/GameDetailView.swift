@@ -176,18 +176,8 @@ struct GameDetailView: View {
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
-        if game.isIPA {
-            Button {
-                openFlareStore()
-            } label: {
-                Label("Signer avec FlareStore…", systemImage: "signature")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        }
         Text(game.isIPA
-             ? "SideStore, AltStore, LiveContainer, TrollStore : choisis-les dans la feuille de partage. FlareStore : sur son site, importe le fichier depuis Fichiers › Sur mon iPad › Ludothèque › Jeux. Une fois le jeu installé, tu peux supprimer cette copie."
+             ? "FlareStore : dans l'app FlareStore, touche « + Import », choisis Sur mon iPad › Ludothèque › Jeux › \(game.file), puis Library › Sign › Install. SideStore, AltStore, LiveContainer, TrollStore : choisis-les dans la feuille de partage. Une fois le jeu installé, tu peux supprimer cette copie."
              : "Choisis ton émulateur dans la feuille de partage. Le fichier est aussi visible dans l'app Fichiers › Sur mon iPad › Ludothèque › Jeux.")
             .font(.footnote)
             .foregroundStyle(.secondary)
@@ -236,7 +226,28 @@ struct GameDetailView: View {
 
     private var installersCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Installer directement depuis le serveur", systemImage: "bolt.horizontal.circle")
+            Label("Installer avec FlareStore", systemImage: "flame")
+                .font(.headline)
+            Text("Ajoute une seule fois la source Ludothèque dans FlareStore : tous les IPA de ton serveur y apparaissent et s'installent depuis FlareStore, sans copie dans Ludothèque.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Button {
+                    copySourceLink()
+                } label: {
+                    Label("Copier le lien de la source", systemImage: "link")
+                }
+                .buttonStyle(.borderedProminent)
+                Button {
+                    copyIPALink()
+                } label: {
+                    Label("Copier le lien de l'IPA", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(.bordered)
+            }
+            Divider()
+                .padding(.vertical, 4)
+            Label("Autres installateurs", systemImage: "bolt.horizontal.circle")
                 .font(.headline)
             Text("L'installateur télécharge l'IPA lui-même depuis le serveur, sans copie dans Ludothèque.")
                 .font(.callout)
@@ -249,7 +260,7 @@ struct GameDetailView: View {
                     .buttonStyle(.bordered)
                 }
             }
-            Text("Certains installateurs refusent les liens http. Dans ce cas, utilise « Copier sur l'iPad » puis « Installer avec… ». Pour TrollStore, active d'abord le schéma d'URL dans ses réglages. FlareStore signe sur ses propres serveurs, qui ne peuvent pas atteindre ton serveur local : copie d'abord le jeu sur l'iPad, puis touche « Signer avec FlareStore… ».")
+            Text("Si un installateur refuse le lien (http, réseau local), utilise « Copier sur l'iPad » puis importe le fichier. Pour TrollStore, active d'abord le schéma d'URL dans ses réglages.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -300,10 +311,22 @@ struct GameDetailView: View {
         }
     }
 
-    /// FlareStore n'a pas de schéma d'URL : on ouvre son site dans Safari, où l'on importe l'IPA copiée.
-    private func openFlareStore() {
-        guard let url = URL(string: "https://flarestore.app") else { return }
-        openURL(url)
+    private func copySourceLink() {
+        guard let client = settings.client else { return }
+        UIPasteboard.general.string = client.sourceURL.absoluteString
+        present(
+            "Lien de la source copié",
+            "Dans FlareStore, ajoute une source (Repository) et colle ce lien. Les IPA de ton serveur apparaissent alors dans FlareStore. L'iPad doit être sur le même réseau que le serveur pour les télécharger."
+        )
+    }
+
+    private func copyIPALink() {
+        guard let client = settings.client else { return }
+        UIPasteboard.general.string = client.fileURL(for: game.path, tokenInQuery: true).absoluteString
+        present(
+            "Lien de l'IPA copié",
+            "Colle-le dans l'installateur de ton choix. S'il ne parvient pas à le télécharger, utilise « Copier sur l'iPad » puis « + Import » dans FlareStore."
+        )
     }
 
     private func present(_ title: String, _ message: String) {

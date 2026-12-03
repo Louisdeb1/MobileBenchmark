@@ -13,6 +13,8 @@ struct Game: Codable, Identifiable, Hashable {
     let kind: String
     let modified: Double?
     let cover: String?
+    /// Chemin de l'IPA dont le serveur peut extraire l'icône (/icons/…).
+    let icon: String?
     let ipa: IPAInfo?
 
     var isIPA: Bool { kind == "ipa" }

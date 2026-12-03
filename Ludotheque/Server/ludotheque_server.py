@@ -176,10 +176,42 @@ def read_ipa_info(path: str) -> dict | None:
                         "build": text("CFBundleVersion"),
                         "minOS": text("MinimumOSVersion"),
                         "displayName": text("CFBundleDisplayName") or text("CFBundleName"),
+                        "iconEntry": find_icon_entry(archive, "/".join(parts[:2]) + "/", info),
                     }
     except Exception:  # IPA corrompue ou illisible : on l'affiche quand même
         return None
     return None
+
+
+def find_icon_entry(archive: zipfile.ZipFile, app_dir: str, info: dict) -> str | None:
+    """Trouve la plus grande icône PNG à la racine du .app (ex. AppIcon60x60@2x.png)."""
+    prefixes = set()
+    for key in ("CFBundleIcons", "CFBundleIcons~ipad"):
+        icons = info.get(key)
+        if isinstance(icons, dict):
+            primary = icons.get("CFBundlePrimaryIcon")
+            if isinstance(primary, dict):
+                for name in primary.get("CFBundleIconFiles") or []:
+                    prefixes.add(str(name))
+                if primary.get("CFBundleIconName"):
+                    prefixes.add(str(primary["CFBundleIconName"]))
+    for name in info.get("CFBundleIconFiles") or []:
+        prefixes.add(str(name))
+    if info.get("CFBundleIconFile"):
+        prefixes.add(os.path.splitext(str(info["CFBundleIconFile"]))[0])
+    prefixes.update(("AppIcon", "Icon"))
+
+    best = None
+    for entry in archive.infolist():
+        name = entry.filename
+        if not name.startswith(app_dir) or not name.lower().endswith(".png"):
+            continue
+        base = name[len(app_dir):]
+        if "/" in base or not any(base.startswith(prefix) for prefix in prefixes):
+            continue
+        if best is None or entry.file_size > best.file_size:
+            best = entry
+    return best.filename if best else None
 
 
 class Library:
@@ -220,6 +252,17 @@ class Library:
 
     def _rel(self, full: str) -> str:
         return os.path.relpath(full, self.root).replace(os.sep, "/")
+
+    def ipa_details(self, full: str) -> dict | None:
+        """Infos d'une IPA (avec l'entrée de son icône), depuis le cache si possible."""
+        try:
+            st = os.stat(full)
+        except OSError:
+            return None
+        if not stat.S_ISREG(st.st_mode):
+            return None
+        with self._lock:
+            return self._ipa_info(full, st)
 
     def _ipa_info(self, full: str, st: os.stat_result) -> dict | None:
         cached = self._ipa_cache.get(full)
@@ -266,7 +309,8 @@ class Library:
                             break
 
                 rel = self._rel(full)
-                ipa = self._ipa_info(full, st) if base_platform == "ios" else None
+                details = self._ipa_info(full, st) if base_platform == "ios" else None
+                ipa = {k: v for k, v in details.items() if k != "iconEntry"} if details else None
                 name = (ipa or {}).get("displayName") or stem.replace("_", " ").strip() or filename
                 games.append({
                     "id": rel,
@@ -280,6 +324,7 @@ class Library:
                     "kind": "ipa" if base_platform == "ios" else "rom",
                     "modified": st.st_mtime,
                     "cover": self._cover_for(dirpath, stem, names),
+                    "icon": rel if details and details.get("iconEntry") else None,
                     "ipa": ipa,
                 })
         games.sort(key=lambda g: (g["name"].lower(), g["path"]))
@@ -403,6 +448,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"games": self.server.library.games()})
         if path == "/api/folders":
             return self.send_json({"folders": self.server.library.folders()})
+        if path in ("/source.json", "/api/source"):
+            return self.send_source(query)
+        if path.startswith("/icons/"):
+            return self.send_icon(unquote(path[len("/icons/"):]))
         return self.send_error_json(404, "Introuvable.")
 
     # --- API ---------------------------------------------------------------
@@ -416,6 +465,101 @@ class Handler(BaseHTTPRequestHandler):
             "gameCount": len(self.server.library.games()),
             "uploadsEnabled": not self.server.read_only,
         })
+
+    def public_base(self) -> str:
+        """Adresse du serveur telle que l'iPad la voit (en-tête Host)."""
+        scheme = self.headers.get("X-Forwarded-Proto", "http").split(",")[0].strip() or "http"
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host")
+        if not host:
+            address, port = self.server.server_address[:2]
+            host = "%s:%d" % (address, port)
+        return "%s://%s" % (scheme, host.split(",")[0].strip())
+
+    def send_source(self, query):
+        """Source au format AltStore/SideStore (lue aussi par FlareStore, Feather, ESign…)."""
+        base = self.public_base()
+        suffix = "?token=" + quote(self.server.token, safe="") if self.server.token else ""
+        apps = []
+        for game in self.server.library.games():
+            if game["kind"] != "ipa":
+                continue
+            ipa = game.get("ipa") or {}
+            bundle_id = ipa.get("bundleId") or "ludotheque." + "".join(
+                c if c.isalnum() else "-" for c in game["path"].lower())
+            version = ipa.get("version") or "1.0"
+            date = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(game["modified"]))
+            download = "%s/files/%s%s" % (base, quote(game["path"]), suffix)
+            icon = None
+            if game.get("icon"):
+                icon = "%s/icons/%s%s" % (base, quote(game["icon"]), suffix)
+            elif game.get("cover"):
+                icon = "%s/files/%s%s" % (base, quote(game["cover"]), suffix)
+            description = "%s · %s sur %s" % (game["file"], human_size(game["size"]), self.server.display_name)
+            entry = {
+                "name": game["name"],
+                "bundleIdentifier": bundle_id,
+                "developerName": "Ludothèque",
+                "subtitle": game["file"],
+                "localizedDescription": description,
+                "category": "games",
+                "tintColor": "6C5CE7",
+                "versions": [{
+                    "version": version,
+                    "buildVersion": ipa.get("build") or version,
+                    "date": date,
+                    "localizedDescription": description,
+                    "downloadURL": download,
+                    "size": game["size"],
+                    "minOSVersion": ipa.get("minOS") or "14.0",
+                }],
+                "appPermissions": {"entitlements": [], "privacy": {}},
+                # Champs « historiques » pour les clients qui lisent l'ancien format.
+                "version": version,
+                "versionDate": date,
+                "versionDescription": description,
+                "downloadURL": download,
+                "size": game["size"],
+                "screenshotURLs": [],
+            }
+            if icon:
+                entry["iconURL"] = icon
+            apps.append(entry)
+        self.send_json({
+            "name": "Ludothèque · %s" % self.server.display_name,
+            "identifier": "ludotheque.%s" % "".join(
+                c if c.isalnum() else "-" for c in self.server.display_name.lower()),
+            "subtitle": "Les IPA de ton serveur de jeux",
+            "description": "Jeux iOS stockés sur %s, servis par Ludothèque." % self.server.display_name,
+            "tintColor": "6C5CE7",
+            "website": base + "/",
+            "apps": apps,
+            "news": [],
+        })
+
+    def send_icon(self, rel):
+        """Icône d'une IPA, extraite à la volée (PNG au format iOS)."""
+        try:
+            full = safe_join(self.server.root, rel)
+        except ValueError:
+            return self.send_error_json(400, "Chemin invalide.")
+        if not full.lower().endswith((".ipa", ".tipa")):
+            return self.send_error_json(404, "Pas une IPA.")
+        details = self.server.library.ipa_details(full)
+        entry = (details or {}).get("iconEntry")
+        if not entry:
+            return self.send_error_json(404, "Aucune icône dans cette IPA.")
+        try:
+            with zipfile.ZipFile(full) as archive:
+                data = archive.read(entry)
+        except (OSError, KeyError, zipfile.BadZipFile):
+            return self.send_error_json(404, "Icône illisible.")
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     def send_file(self, rel):
         try:
