@@ -1,0 +1,6 @@
+// Nom : Sans titre
+// uv : 0…1   p : centré   u.time : secondes   u.touch : doigt (0…1)
+float4 shade(float2 uv, float2 p, constant Uniforms &u) {
+    float3 col = 0.5 + 0.5 * cos(u.time + uv.xyx + float3(0.0, 2.0, 4.0));
+    return float4(col, 1.0);
+}

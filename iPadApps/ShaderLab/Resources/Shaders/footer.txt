@@ -1,0 +1,18 @@
+struct SLVertexOut {
+    float4 position [[position]];
+};
+
+vertex SLVertexOut sl_vertex(uint vid [[vertex_id]]) {
+    float2 q = float2(float((vid << 1) & 2), float(vid & 2));
+    SLVertexOut out;
+    out.position = float4(q * 2.0 - 1.0, 0.0, 1.0);
+    return out;
+}
+
+fragment float4 sl_fragment(SLVertexOut in [[stage_in]], constant Uniforms &u [[buffer(0)]]) {
+    float2 fragCoord = float2(in.position.x, u.resolution.y - in.position.y);
+    float2 uv = fragCoord / u.resolution;
+    float2 p = (2.0 * fragCoord - u.resolution) / min(u.resolution.x, u.resolution.y);
+    float4 c = shade(uv, p, u);
+    return float4(clamp(c.rgb, 0.0, 1.0), 1.0);
+}

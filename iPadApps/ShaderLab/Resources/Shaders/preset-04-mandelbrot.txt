@@ -1,0 +1,23 @@
+// Nom : Mandelbrot
+// Zoom aller-retour vers le bord de l'ensemble de Mandelbrot.
+float4 shade(float2 uv, float2 p, constant Uniforms &u) {
+    float depth = 9.0 * (0.5 - 0.5 * cos(u.time * 0.12));
+    float zoom = exp(-depth);
+    float2 target = float2(-0.743643887, 0.131825904);
+    float2 c = target + p * zoom * 1.5;
+
+    float2 z = float2(0.0);
+    float n = 0.0;
+    const int maxIter = 256;
+    for (int i = 0; i < maxIter; i++) {
+        z = float2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+        if (dot(z, z) > 256.0) { break; }
+        n += 1.0;
+    }
+    if (n >= float(maxIter)) { return float4(0.0, 0.0, 0.0, 1.0); }
+
+    float smoothN = n - log2(log2(dot(z, z))) + 4.0;
+    float3 col = palette(smoothN * 0.02,
+                         float3(0.5), float3(0.5), float3(1.0), float3(0.0, 0.1, 0.2));
+    return float4(col, 1.0);
+}

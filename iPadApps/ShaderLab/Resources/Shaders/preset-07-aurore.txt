@@ -1,0 +1,23 @@
+// Nom : Aurore
+// Des rideaux de lumière au-dessus des montagnes.
+float4 shade(float2 uv, float2 p, constant Uniforms &u) {
+    float3 col = mix(float3(0.0, 0.02, 0.06), float3(0.02, 0.05, 0.15), uv.y);
+
+    float2 cell = floor(uv * u.resolution / 3.0);
+    float star = step(0.997, hash21(cell)) * (0.5 + 0.5 * sin(u.time * 3.0 + hash21(cell + 7.0) * 40.0));
+    col += star * uv.y;
+
+    for (int i = 0; i < 4; i++) {
+        float fi = float(i);
+        float y = 0.55 + 0.08 * fi + 0.12 * (fbm(float2(p.x * 1.2 + u.time * 0.1 + fi * 3.1, fi)) - 0.5);
+        float dy = (uv.y - y) * 18.0;
+        float band = exp(-dy * dy);
+        float curtain = band * (0.6 + 0.4 * noise(float2(p.x * 8.0 + u.time * 0.6, fi * 5.0)));
+        float3 tint = mix(float3(0.1, 1.0, 0.5), float3(0.5, 0.3, 1.0), fi / 3.0);
+        col += tint * curtain * 0.6;
+    }
+
+    float mountains = 0.18 + 0.08 * fbm(float2(p.x * 2.0, 1.0));
+    if (uv.y < mountains) { col = float3(0.0, 0.01, 0.02); }
+    return float4(col, 1.0);
+}

@@ -1,0 +1,23 @@
+// Nom : Métaboules
+// Des gouttes qui fusionnent. Votre doigt en ajoute une.
+float4 shade(float2 uv, float2 p, constant Uniforms &u) {
+    float aspect = u.resolution.x / min(u.resolution.x, u.resolution.y);
+    float field = 0.0;
+    for (int i = 0; i < 6; i++) {
+        float fi = float(i);
+        float2 c = float2(sin(u.time * (0.5 + fi * 0.13) + fi * 1.7) * 0.9 * aspect,
+                          cos(u.time * (0.4 + fi * 0.11) + fi * 2.3) * 0.7);
+        float2 d = p - c;
+        field += 0.06 / (dot(d, d) + 0.0001);
+    }
+    float2 tp = (u.touch * 2.0 - 1.0) * u.resolution / min(u.resolution.x, u.resolution.y);
+    float2 dt = p - tp;
+    field += u.touchDown * (0.06 + 0.1 * u.pressure) / (dot(dt, dt) + 0.0001);
+
+    float3 col = palette(field * 0.15 + u.time * 0.05,
+                         float3(0.5), float3(0.5), float3(1.0, 1.0, 0.5), float3(0.8, 0.9, 0.3));
+    float inside = smoothstep(0.95, 1.05, field);
+    col = mix(col * 0.15, col, inside);
+    col += 0.4 * exp(-abs(field - 1.0) * 10.0);
+    return float4(col, 1.0);
+}

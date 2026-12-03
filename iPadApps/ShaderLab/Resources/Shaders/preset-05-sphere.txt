@@ -1,0 +1,66 @@
+// Nom : Sphère
+// Raymarching : une sphère qui rebondit sur un damier.
+// Touchez l'aperçu pour déplacer la lumière.
+float sdScene(float3 pos, float t) {
+    float sphere = length(pos - float3(0.0, 1.0 + 0.25 * sin(t * 2.0), 0.0)) - 1.0;
+    float ground = pos.y;
+    return min(sphere, ground);
+}
+
+float3 sceneNormal(float3 pos, float t) {
+    float2 e = float2(0.001, 0.0);
+    return normalize(float3(
+        sdScene(pos + e.xyy, t) - sdScene(pos - e.xyy, t),
+        sdScene(pos + e.yxy, t) - sdScene(pos - e.yxy, t),
+        sdScene(pos + e.yyx, t) - sdScene(pos - e.yyx, t)));
+}
+
+float softShadow(float3 ro, float3 rd, float t) {
+    float res = 1.0;
+    float d = 0.02;
+    for (int i = 0; i < 48; i++) {
+        float h = sdScene(ro + rd * d, t);
+        res = min(res, 10.0 * h / d);
+        d += clamp(h, 0.02, 0.4);
+        if (h < 0.001 || d > 12.0) { break; }
+    }
+    return clamp(res, 0.0, 1.0);
+}
+
+float4 shade(float2 uv, float2 p, constant Uniforms &u) {
+    float t = u.time;
+    float3 ro = float3(4.0 * sin(t * 0.2), 2.2, 4.0 * cos(t * 0.2));
+    float3 target = float3(0.0, 0.8, 0.0);
+    float3 fw = normalize(target - ro);
+    float3 rt = normalize(cross(fw, float3(0.0, 1.0, 0.0)));
+    float3 up = cross(rt, fw);
+    float3 rd = normalize(fw * 1.6 + rt * p.x + up * p.y);
+
+    float d = 0.0;
+    bool hit = false;
+    for (int i = 0; i < 128; i++) {
+        float h = sdScene(ro + rd * d, t);
+        if (h < 0.001) { hit = true; break; }
+        d += h;
+        if (d > 30.0) { break; }
+    }
+
+    float3 sky = mix(float3(0.85, 0.9, 1.0), float3(0.3, 0.5, 0.9), clamp(rd.y * 2.0, 0.0, 1.0));
+    if (!hit) { return float4(sky, 1.0); }
+
+    float3 pos = ro + rd * d;
+    float3 n = sceneNormal(pos, t);
+    float2 light = (u.touch - 0.5) * 8.0;
+    float3 lightDir = normalize(float3(light.x, 4.0, -light.y));
+    float diff = max(dot(n, lightDir), 0.0) * softShadow(pos + n * 0.01, lightDir, t);
+
+    float checker = fmod(abs(floor(pos.x) + floor(pos.z)), 2.0);
+    float3 albedo = pos.y < 0.01 ? float3(0.35 + 0.4 * checker) : float3(1.0, 0.35, 0.25);
+
+    float3 h = normalize(lightDir - rd);
+    float spec = pow(max(dot(n, h), 0.0), 64.0) * diff;
+    float3 col = albedo * (0.15 + 0.85 * diff) + spec * 0.6;
+    col = mix(col, sky, 1.0 - exp(-0.002 * d * d));
+    col = pow(col, float3(0.4545));
+    return float4(col, 1.0);
+}

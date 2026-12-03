@@ -91,6 +91,10 @@ jobs:
           command -v xcodegen || brew install xcodegen
           xcodegen --version
 
+      - name: App-specific checks
+        run: |
+          if [ -x ci-check.sh ]; then ./ci-check.sh; else echo "No extra checks"; fi
+
       - name: Generate Xcode project
         run: xcodegen generate
 

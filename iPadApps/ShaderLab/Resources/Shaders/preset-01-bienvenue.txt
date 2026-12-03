@@ -1,0 +1,13 @@
+// Nom : Bienvenue
+// Touchez l'aperçu : des ondes partent de votre doigt.
+// uv : 0…1   p : centré, -1…1 sur l'axe court   u.time : secondes
+float4 shade(float2 uv, float2 p, constant Uniforms &u) {
+    float3 col = 0.5 + 0.5 * cos(u.time + uv.xyx * 3.0 + float3(0.0, 2.0, 4.0));
+
+    float aspect = u.resolution.x / u.resolution.y;
+    float2 d = (uv - u.touch) * float2(aspect, 1.0);
+    float ripple = sin(length(d) * 40.0 - u.time * 8.0) * exp(-length(d) * 4.0);
+    col += ripple * 0.35 * u.touchDown;
+
+    return float4(col, 1.0);
+}

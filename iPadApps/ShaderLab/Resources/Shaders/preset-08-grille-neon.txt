@@ -1,0 +1,25 @@
+// Nom : Grille néon
+// Un soleil rétro et une grille qui défile vers l'horizon.
+float4 shade(float2 uv, float2 p, constant Uniforms &u) {
+    float3 col;
+    if (p.y > 0.0) {
+        col = mix(float3(0.9, 0.2, 0.5), float3(0.1, 0.0, 0.25), clamp(p.y * 1.2, 0.0, 1.0));
+        float2 sc = p - float2(0.0, 0.35);
+        float sun = 1.0 - smoothstep(0.40, 0.42, length(sc));
+        float bands = step(0.0, sin(p.y * 70.0 - u.time * 2.0) + (p.y - 0.2) * 8.0);
+        float3 sunColor = mix(float3(1.0, 0.2, 0.5), float3(1.0, 0.9, 0.2), clamp(p.y * 1.4 + 0.1, 0.0, 1.0));
+        col = mix(col, sunColor, sun * bands);
+        col += float3(1.0, 0.3, 0.6) * 0.25 * exp(-length(sc) * 3.0);
+    } else {
+        float z = 1.0 / max(-p.y, 0.001);
+        float2 g = float2(p.x * z, z + u.time * 2.0);
+        float2 grid = abs(fract(g) - 0.5);
+        float lineDist = 0.5 - max(grid.x, grid.y);
+        float width = clamp(0.015 * z, 0.0, 0.45);
+        float glow = 1.0 - smoothstep(0.0, width, lineDist);
+        float fade = exp(-z * 0.08);
+        col = float3(0.05, 0.0, 0.1) + float3(1.0, 0.2, 0.8) * glow * fade;
+        col += float3(0.6, 0.1, 0.5) * exp(p.y * 12.0) * 0.4;
+    }
+    return float4(col, 1.0);
+}

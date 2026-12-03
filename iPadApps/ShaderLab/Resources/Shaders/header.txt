@@ -1,0 +1,52 @@
+#include <metal_stdlib>
+using namespace metal;
+
+struct Uniforms {
+    float2 resolution;   // taille de l'aperçu en pixels
+    float time;          // secondes depuis le début
+    float frame;         // numéro d'image
+    float2 touch;        // dernier contact, 0…1 (origine en bas à gauche)
+    float touchDown;     // 1 pendant le contact, sinon 0
+    float pressure;      // pression de l'Apple Pencil, 0…1
+};
+
+#define PI 3.14159265359
+#define TAU 6.28318530718
+
+inline float hash21(float2 q) {
+    q = fract(q * float2(123.34, 456.21));
+    q += dot(q, q + 45.32);
+    return fract(q.x * q.y);
+}
+
+inline float noise(float2 q) {
+    float2 i = floor(q);
+    float2 f = fract(q);
+    float a = hash21(i);
+    float b = hash21(i + float2(1.0, 0.0));
+    float c = hash21(i + float2(0.0, 1.0));
+    float d = hash21(i + float2(1.0, 1.0));
+    float2 w = f * f * (3.0 - 2.0 * f);
+    return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);
+}
+
+inline float fbm(float2 q) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 6; i++) {
+        v += a * noise(q);
+        q = q * 2.03 + float2(17.1, 9.2);
+        a *= 0.5;
+    }
+    return v;
+}
+
+inline float3 palette(float t, float3 a, float3 b, float3 c, float3 d) {
+    return a + b * cos(TAU * (c * t + d));
+}
+
+inline float2x2 rot(float angle) {
+    float c = cos(angle);
+    float s = sin(angle);
+    return float2x2(float2(c, s), float2(-s, c));
+}
