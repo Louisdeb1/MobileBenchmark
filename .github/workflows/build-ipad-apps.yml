@@ -15,6 +15,16 @@ on:
         description: "Apps to build, comma separated (empty = all)"
         required: false
         default: ""
+      runner:
+        description: "macOS runner (macos-15-intel avoids the arm64 queue when it is saturated)"
+        required: false
+        default: "macos-15-intel"
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-latest
+          - macos-26
+          - macos-15
 
 permissions:
   contents: read
@@ -30,6 +40,7 @@ jobs:
     outputs:
       matrix: ${{ steps.pick.outputs.matrix }}
       count: ${{ steps.pick.outputs.count }}
+      apps: ${{ steps.pick.outputs.apps }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,84 +78,88 @@ jobs:
           echo "Apps to build: $json"
           echo "matrix=$json" >> "$GITHUB_OUTPUT"
           echo "count=$(echo "$json" | jq '.app | length')" >> "$GITHUB_OUTPUT"
+          echo "apps=$(echo "$json" | jq -r '.app | join(" ")')" >> "$GITHUB_OUTPUT"
 
+  # One macOS machine builds every selected app in turn: hosted macOS runners
+  # are scarce, so asking for a single one is much faster than a matrix.
+  # The runner can be changed with the workflow_dispatch input or with the
+  # repository variable IPAD_MAC_RUNNER (e.g. macos-latest).
   build:
-    name: Build ${{ matrix.app }}
+    name: Build ${{ needs.plan.outputs.apps }}
     needs: plan
     if: needs.plan.outputs.count != '0'
-    runs-on: macos-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: iPadApps/${{ matrix.app }}
+    runs-on: ${{ inputs.runner || vars.IPAD_MAC_RUNNER || 'macos-15-intel' }}
+    timeout-minutes: 90
+    env:
+      APPS: ${{ needs.plan.outputs.apps }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Toolchain
         run: |
+          set -euo pipefail
+          echo "Runner: $RUNNER_OS $RUNNER_ARCH"
+          ls -d /Applications/Xcode*.app || true
+          XC="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1 || true)"
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC/Contents/Developer"; fi
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
+          SDK="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iOS SDK $SDK"
+          case "$SDK" in
+            2[6-9]*|[3-9][0-9]*) ;;
+            *) echo "::error::Xcode 26 (iOS SDK 26+) is required, found iOS SDK $SDK on this runner"; exit 1 ;;
+          esac
+          # Xcode 26 ships the Metal compiler as a separate component.
+          printf 'kernel void probe() {}\n' > "$RUNNER_TEMP/probe.metal"
+          if ! xcrun -sdk iphoneos metal -c "$RUNNER_TEMP/probe.metal" -o "$RUNNER_TEMP/probe.air" 2>/dev/null; then
+            echo "Metal toolchain missing, downloading it"
+            xcodebuild -downloadComponent MetalToolchain || true
+          fi
           command -v xcodegen || brew install xcodegen
           xcodegen --version
 
-      - name: App-specific checks
+      - name: Build ${{ needs.plan.outputs.apps }}
         run: |
-          if [ -x ci-check.sh ]; then ./ci-check.sh; else echo "No extra checks"; fi
-
-      - name: Generate Xcode project
-        run: xcodegen generate
-
-      - name: Build (Release, iphoneos, unsigned)
-        run: |
-          set -o pipefail
-          if ! xcodebuild \
-              -project "${{ matrix.app }}.xcodeproj" \
-              -scheme "${{ matrix.app }}" \
-              -configuration Release \
-              -sdk iphoneos \
-              -destination 'generic/platform=iOS' \
-              -derivedDataPath build \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGN_IDENTITY="" \
-              build > build.log 2>&1; then
-            echo "::group::Compiler errors"
-            grep -E "(error|fatal error):" build.log | sort -u | head -120 || true
-            echo "::endgroup::"
-            tail -60 build.log
+          set -uo pipefail
+          mkdir -p dist
+          failed=""
+          {
+            echo "| App | Résultat | Durée |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for app in $APPS; do
+            echo "::group::Build $app"
+            start=$SECONDS
+            if iPadApps/tools/build_app.sh "$app" dist; then
+              echo "::endgroup::"
+              echo "| $app | ✅ IPA prête | $((SECONDS - start)) s |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::endgroup::"
+              echo "::error title=$app::Build failed, see the 'Build $app' group above and the build-logs artifact"
+              echo "| $app | ❌ échec | $((SECONDS - start)) s |" >> "$GITHUB_STEP_SUMMARY"
+              failed="$failed $app"
+            fi
+          done
+          ls -lh dist
+          if [ -n "$failed" ]; then
+            echo "Failed:$failed"
             exit 1
           fi
-          echo "Warnings: $(grep -c 'warning:' build.log || true)"
-          grep -E "warning:" build.log | grep -v "appintentsmetadataprocessor" | sort -u | head -40 || true
 
-      - name: Package IPA
-        run: |
-          set -euo pipefail
-          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)"
-          test -d "$APP"
-          plutil -p "$APP/Info.plist" | grep -E 'CFBundle(Identifier|DisplayName|ShortVersionString)|MinimumOSVersion|UIDeviceFamily' -A2 || true
-          rm -rf out && mkdir -p out/Payload
-          ditto "$APP" "out/Payload/$(basename "$APP")"
-          (cd out && zip -qry "../${{ matrix.app }}.ipa" Payload)
-          ls -lh "${{ matrix.app }}.ipa"
-
-      - name: Upload IPA
+      - name: Upload IPAs
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.app }}-ipa
-          path: iPadApps/${{ matrix.app }}/${{ matrix.app }}.ipa
-          if-no-files-found: error
+          name: iPad-apps-ipa
+          path: dist/*.ipa
+          if-no-files-found: warn
           retention-days: 30
 
-      - name: Upload build log
-        if: failure()
+      - name: Upload build logs
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.app }}-build-log
-          path: iPadApps/${{ matrix.app }}/build.log
+          name: build-logs
+          path: dist/*-build.log
           if-no-files-found: ignore
           retention-days: 7

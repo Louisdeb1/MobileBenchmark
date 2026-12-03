@@ -14,9 +14,9 @@ Révise et Cap utilisent **Apple Intelligence**, qui fonctionne entièrement sur
 ## 1. Récupérer les IPA
 
 1. Sur GitHub, ouvrez l'onglet **Actions** du dépôt, puis le workflow **Build iPad apps (IPA)**.
-2. À chaque push qui modifie `iPadApps/`, seules les apps modifiées sont recompilées. Pour tout recompiler, cliquez sur **Run workflow**, éventuellement avec une liste d'apps (par ex. `Cap,Revise`).
-3. Ouvrez la dernière exécution réussie. En bas de la page, téléchargez les artefacts **`Particules-ipa`**, **`ShaderLab-ipa`**, **`Revise-ipa`** et **`Cap-ipa`**. Chaque zip contient le fichier `.ipa`.
-4. Si une compilation échoue, l'artefact `<App>-build-log` contient le journal complet.
+2. À chaque push qui modifie `iPadApps/`, seules les apps modifiées sont recompilées, l'une après l'autre sur un même Mac (`macos-15-intel` par défaut, car les Mac ARM gratuits de GitHub sont souvent saturés). Pour changer de machine, créez la variable de dépôt `IPAD_MAC_RUNNER` (par ex. `macos-latest`) dans *Settings › Secrets and variables › Actions › Variables*.
+3. Ouvrez la dernière exécution réussie. En bas de la page, téléchargez l'artefact **`iPad-apps-ipa`** : le zip contient `Particules.ipa`, `ShaderLab.ipa`, `Revise.ipa` et `Cap.ipa`. Le tableau en haut de la page indique le résultat de chaque app.
+4. Si une compilation échoue, les autres IPA sont quand même publiées, et l'artefact **`build-logs`** contient les journaux complets.
 
 Les artefacts sont conservés 30 jours.
 
