@@ -1,0 +1,13 @@
+# Lancement : docker compose up -d   (depuis ce dossier)
+services:
+  ludotheque:
+    build: .
+    container_name: ludotheque
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    environment:
+      LUDOTHEQUE_TOKEN: "change-moi"        # le mot de passe à saisir dans l'app
+      LUDOTHEQUE_NAME: "Serveur de jeux"
+    volumes:
+      - /chemin/vers/tes/Jeux:/jeux          # remplace par le dossier de tes jeux

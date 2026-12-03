@@ -1,0 +1,145 @@
+name: Build Ludothèque IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publier aussi l'IPA dans une release GitHub « ludotheque-latest » (lien direct depuis l'iPad)"
+        type: boolean
+        default: false
+  push:
+    paths:
+      - "Ludotheque/**"
+      - ".github/workflows/build-ludotheque.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  server-tests:
+    name: Tests du serveur
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests unitaires
+        working-directory: Ludotheque/Server
+        run: python3 -m unittest -v
+
+  build-ipa:
+    name: Compilation de l'IPA
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versions
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Build unsigned Release (arm64)
+        run: |
+          set -euo pipefail
+          if ! xcodebuild \
+              -project Ludotheque/Ludotheque.xcodeproj \
+              -scheme Ludotheque \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              ARCHS=arm64 \
+              ONLY_ACTIVE_ARCH=NO \
+              build > build.log 2>&1; then
+            echo "::group::Erreurs de compilation"
+            grep -E "(error|fatal error):" build.log | sort -u | head -150 || true
+            echo "::endgroup::"
+            tail -80 build.log
+            exit 1
+          fi
+          grep -E "warning:" build.log | grep -v "appintentsmetadataprocessor" | sort -u | head -80 || true
+          tail -5 build.log
+
+      - name: Package and validate Ludotheque.ipa
+        run: |
+          set -euo pipefail
+          APP=build/Build/Products/Release-iphoneos/Ludotheque.app
+          test -d "$APP"
+          rm -rf Payload && mkdir Payload
+          ditto "$APP" Payload/Ludotheque.app
+          python3 - <<'PY'
+          import json, plistlib, subprocess, zipfile
+          from pathlib import Path
+
+          app = Path("Payload/Ludotheque.app")
+          info = plistlib.loads((app / "Info.plist").read_bytes())
+          assert info["CFBundleIdentifier"] == "com.louis.ludotheque", info["CFBundleIdentifier"]
+          assert info["CFBundleDisplayName"] == "Ludothèque", info.get("CFBundleDisplayName")
+          assert info["UIFileSharingEnabled"] is True
+          assert info["NSLocalNetworkUsageDescription"]
+          binary = app / info["CFBundleExecutable"]
+          arch = subprocess.check_output(["lipo", "-archs", str(binary)], text=True).strip()
+          assert arch == "arm64", arch
+          assert (app / "Assets.car").exists(), "Asset catalog missing"
+
+          subprocess.run(["zip", "-qry", "Ludotheque.ipa", "Payload"], check=True)
+          with zipfile.ZipFile("Ludotheque.ipa") as ipa:
+              assert ipa.testzip() is None
+              assert "Payload/Ludotheque.app/Info.plist" in ipa.namelist()
+          report = {
+              "bundle_identifier": info["CFBundleIdentifier"],
+              "version": info.get("CFBundleShortVersionString"),
+              "minimum_os_version": info.get("MinimumOSVersion"),
+              "architecture": arch,
+              "ipa_size_bytes": Path("Ludotheque.ipa").stat().st_size,
+              "signed": False,
+          }
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ludotheque-IPA
+          path: Ludotheque.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ludotheque-build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  release:
+    name: Release ludotheque-latest
+    needs: [server-tests, build-ipa]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ludotheque-IPA
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release delete ludotheque-latest --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create ludotheque-latest Ludotheque.ipa \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Ludothèque (dernière version)" \
+            --notes "IPA non signée de l'app Ludothèque, compilée depuis ${GITHUB_SHA}. À installer avec SideStore, AltStore, Sideloadly ou TrollStore."
