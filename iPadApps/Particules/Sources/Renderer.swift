@@ -331,7 +331,7 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
         let gx = Float(gravity.x)
         let gy = Float(gravity.y)
         let screen: SIMD2<Float>
-        switch view.window?.windowScene?.interfaceOrientation ?? .portrait {
+        switch view.window?.windowScene?.effectiveGeometry.interfaceOrientation ?? .portrait {
         case .portraitUpsideDown: screen = SIMD2<Float>(-gx, gy)
         case .landscapeLeft: screen = SIMD2<Float>(gy, gx)
         case .landscapeRight: screen = SIMD2<Float>(-gy, -gx)
