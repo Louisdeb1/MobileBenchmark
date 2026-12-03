@@ -1,0 +1,70 @@
+# Apps iPad
+
+Quatre applications natives pour iPad Pro M1 (iPadOS 26), compilées en **IPA non signées** par GitHub Actions. Il n'y a pas besoin de Mac.
+
+| App | Dossier | Ce qu'elle fait |
+| --- | --- | --- |
+| **Particules** | `Particules/` | Bac à sable GPU (Metal) : jusqu'à 2 millions de particules à 120 Hz. Plusieurs doigts pour attirer, repousser ou faire tourbillonner, Apple Pencil sensible à la pression, gravité suivant l'inclinaison de l'iPad. |
+| **Shader Lab** | `ShaderLab/` | Éditeur de shaders Metal en direct : coloration syntaxique, compilation à la volée, erreurs cliquables, aperçu interactif au doigt, 10 exemples. |
+| **Révise** | `Revise/` | Flashcards générées par l'IA de l'iPad à partir d'un PDF, de photos, d'un scan ou d'un texte, puis révision espacée (SM-2) et statistiques. |
+| **Cap** | `Cap/` | Tableau de bord de vie : budget, habitudes, objectifs, journal d'humeur, bilan IA de la semaine et questions sur vos données, verrouillage Face ID, sauvegarde et exports. |
+
+Révise et Cap utilisent **Apple Intelligence**, qui fonctionne entièrement sur l'appareil. Elle doit être activée dans *Réglages › Apple Intelligence et Siri*. Sans elle, les deux apps restent utilisables, sans les fonctions IA.
+
+## 1. Récupérer les IPA
+
+1. Sur GitHub, ouvrez l'onglet **Actions** du dépôt, puis le workflow **Build iPad apps (IPA)**.
+2. À chaque push qui modifie `iPadApps/`, seules les apps modifiées sont recompilées. Pour tout recompiler, cliquez sur **Run workflow**, éventuellement avec une liste d'apps (par ex. `Cap,Revise`).
+3. Ouvrez la dernière exécution réussie. En bas de la page, téléchargez les artefacts **`Particules-ipa`**, **`ShaderLab-ipa`**, **`Revise-ipa`** et **`Cap-ipa`**. Chaque zip contient le fichier `.ipa`.
+4. Si une compilation échoue, l'artefact `<App>-build-log` contient le journal complet.
+
+Les artefacts sont conservés 30 jours.
+
+## 2. Installer sur l'iPad
+
+Les IPA ne sont pas signées. Il faut donc les signer avec votre identifiant Apple au moment de l'installation.
+
+### Avec Sideloadly (Windows ou Mac), le plus simple
+
+1. Installez [Sideloadly](https://sideloadly.io) sur l'ordinateur, ainsi qu'iTunes (version du site d'Apple, pas celle du Microsoft Store) sous Windows.
+2. Branchez l'iPad en USB et faites « Faire confiance à cet ordinateur ».
+3. Glissez le fichier `.ipa` dans Sideloadly, saisissez votre identifiant Apple, puis cliquez sur **Start**.
+4. Sur l'iPad, faites confiance au certificat dans *Réglages › Général › VPN et gestion de l'appareil*.
+5. Activez le mode développeur dans *Réglages › Confidentialité et sécurité › Mode développeur*. L'iPad redémarre, puis confirmez.
+
+### Avec AltStore
+
+Installez AltServer sur l'ordinateur, puis AltStore sur l'iPad (voir [altstore.io](https://altstore.io)). Ouvrez ensuite le `.ipa` depuis l'app Fichiers avec AltStore. AltStore peut renouveler les apps automatiquement en Wi-Fi.
+
+### Limites d'un identifiant Apple gratuit
+
+- Les apps expirent au bout de **7 jours**. Il suffit de les réinstaller ou de les rafraîchir : **les données sont conservées**.
+- **3 apps** installées de cette façon au maximum en même temps. Pour avoir les quatre, il faut un compte développeur payant (1 an de validité, sans limite), ou alterner.
+
+## 3. Prise en main rapide
+
+- **Particules** : touchez l'écran. Le bouton en haut à gauche ouvre les réglages (outil, palette, nombre de particules, forme de départ, bords). Inclinez l'iPad pour la gravité.
+- **Shader Lab** : choisissez un exemple dans la barre latérale et modifiez le code. L'aperçu se recompile tout seul et **⌘R** force la compilation. Touchez une erreur pour aller à la ligne. Votre fonction est `shade(uv, p, u)`, le menu **… › Aide-mémoire** liste les variables et les fonctions disponibles.
+- **Révise** : *Générer* › importez un PDF ou des photos › relisez et cochez les cartes › enregistrez dans un paquet. Révisez depuis *Aujourd'hui*, avec les touches 1 à 4 au clavier.
+- **Cap** : au premier lancement, choisissez « Découvrir avec des exemples » pour voir l'app remplie, puis *Réglages › Tout effacer* pour démarrer pour de vrai. Le bilan IA se trouve dans *Bilans IA*.
+
+## 4. Modifier une app
+
+Chaque app est un projet [XcodeGen](https://github.com/yonaskolb/XcodeGen) :
+
+```
+iPadApps/
+  <App>/
+    project.yml        configuration du projet (bundle ID, Info.plist, version)
+    Sources/           code Swift (SwiftUI, Metal…)
+    Resources/         icône, shaders, etc.
+    ci-check.sh        vérifications propres à l'app (facultatif)
+  tools/make_icons.py  génère les icônes (python3 + Pillow)
+```
+
+Modifiez les fichiers, poussez, et le workflow recompile l'app concernée. Sur un Mac :
+
+```sh
+brew install xcodegen
+cd iPadApps/Cap && xcodegen generate && open Cap.xcodeproj
+```
