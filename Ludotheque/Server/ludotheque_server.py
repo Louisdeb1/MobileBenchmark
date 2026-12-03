@@ -667,7 +667,7 @@ def main(argv=None):
 
     server = LudothequeServer((args.host, args.port), root, args.token, args.name, args.read_only, args.quiet)
     games = server.library.games()
-    print("Ludothèque %s — %d jeux dans %s" % (VERSION, len(games), root))
+    print("Ludothèque %s — %d %s dans %s" % (VERSION, len(games), "jeu" if len(games) < 2 else "jeux", root))
     for address in lan_addresses() or ["<adresse-ip-du-serveur>"]:
         print("  Adresse à saisir dans l'app : %s:%d" % (address, args.port))
     if not args.token:
