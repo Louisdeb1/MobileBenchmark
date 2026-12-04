@@ -1,0 +1,298 @@
+import AVFoundation
+import Foundation
+
+/// Procedural audio: engine drone, cruise roar, lasers, explosions, alarms and slow ambient music.
+final class AstralAudio {
+    // Levels written by the game (main thread), read by the audio thread.
+    var engine: Float = 0          // 0…1.5
+    var cruise: Float = 0          // 0…1
+    var alarm = false
+    var music: Float = 0.6
+    var musicVolume: Float = 1
+    var effectsVolume: Float = 1
+    var master: Float = 0.9
+
+    private let audioEngine = AVAudioEngine()
+    private var source: AVAudioSourceNode?
+    private let lock = NSLock()
+    private var pending: [Voice] = []
+    private var pendingNoise: [NoiseBurst] = []
+    private var started = false
+
+    struct Voice {
+        var freq: Float
+        var sweep: Float = 0
+        var amp: Float
+        var attack: Float = 0.005
+        var decay: Float
+        var duration: Float
+        var harmonic: Float = 0.25
+        var delay: Float = 0
+        var t: Float = 0
+        var phase: Float = 0
+        var vibratoRate: Float = 0
+        var vibratoDepth: Float = 0
+        var square: Float = 0
+    }
+
+    struct NoiseBurst {
+        var amp: Float
+        var decay: Float
+        var duration: Float
+        var cutoff: Float
+        var delay: Float = 0
+        var t: Float = 0
+        var lp: Float = 0
+    }
+
+    // Audio thread state.
+    private var voices: [Voice] = []
+    private var bursts: [NoiseBurst] = []
+    private var seed: UInt32 = 777
+    private var time: Float = 0
+    private var enginePhase: Float = 0, enginePhase2: Float = 0
+    private var roarLP: Float = 0, roarLP2: Float = 0, rumbleLP: Float = 0
+    private var alarmPhase: Float = 0
+    private var musicTimer: Float = 3
+    private var chordIndex = 0
+    private var smoothEngine: Float = 0, smoothCruise: Float = 0, smoothMusic: Float = 0, smoothAlarm: Float = 0
+
+    func start() {
+        guard !started else { return }
+        started = true
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
+        let node = AVAudioSourceNode(format: format) { [weak self] _, _, frameCount, audioBufferList -> OSStatus in
+            guard let self else { return noErr }
+            let abl = UnsafeMutableAudioBufferListPointer(audioBufferList)
+            guard let buffer = abl.first, let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { return noErr }
+            self.render(data, Int(frameCount), sampleRate: 44100)
+            return noErr
+        }
+        source = node
+        audioEngine.attach(node)
+        audioEngine.connect(node, to: audioEngine.mainMixerNode, format: format)
+        audioEngine.mainMixerNode.outputVolume = 0.9
+        try? audioEngine.start()
+    }
+
+    func pause() { audioEngine.pause() }
+
+    func resume() {
+        if started { try? audioEngine.start() }
+    }
+
+    private func enqueue(_ v: [Voice], _ n: [NoiseBurst] = [], gain: Float = 1) {
+        let k = effectsVolume * gain
+        guard k > 0.001 else { return }
+        lock.lock()
+        if voices.count + pending.count < 64 {
+            pending += v.map { var x = $0; x.amp *= k; return x }
+        }
+        pendingNoise += n.map { var x = $0; x.amp *= k; return x }
+        lock.unlock()
+    }
+
+    // MARK: Effects
+
+    func laser(enemy: Bool = false, volume: Float = 1) {
+        let f: Float = enemy ? 900 : 1500
+        enqueue([Voice(freq: f, sweep: -f * 4, amp: 0.07, decay: 0.07, duration: 0.18, harmonic: 0.4, square: 0.3)], gain: volume)
+    }
+
+    func mining() {
+        enqueue([Voice(freq: 220, sweep: -80, amp: 0.05, decay: 0.08, duration: 0.15, harmonic: 0.6)],
+                [NoiseBurst(amp: 0.06, decay: 0.05, duration: 0.12, cutoff: 0.4)])
+    }
+
+    func shieldHit() {
+        enqueue([Voice(freq: 420, sweep: 300, amp: 0.08, decay: 0.15, duration: 0.3, harmonic: 0.2, vibratoRate: 30, vibratoDepth: 40)])
+    }
+
+    func hullHit() {
+        enqueue([Voice(freq: 90, sweep: -40, amp: 0.14, decay: 0.12, duration: 0.3, harmonic: 0.8)],
+                [NoiseBurst(amp: 0.16, decay: 0.08, duration: 0.25, cutoff: 0.3)])
+    }
+
+    func impact() {
+        enqueue([], [NoiseBurst(amp: 0.1, decay: 0.05, duration: 0.12, cutoff: 0.5)])
+    }
+
+    func explosion(big: Bool, volume: Float = 1) {
+        let s: Float = big ? 1.4 : 1
+        enqueue([Voice(freq: 70 * (big ? 0.7 : 1), sweep: -25, amp: 0.2 * s, attack: 0.01, decay: 0.6 * s, duration: 1.6 * s, harmonic: 0.5)],
+                [NoiseBurst(amp: 0.3 * s, decay: 0.5 * s, duration: 1.8 * s, cutoff: 0.06),
+                 NoiseBurst(amp: 0.18, decay: 0.08, duration: 0.2, cutoff: 0.5)], gain: volume)
+    }
+
+    func pickup() {
+        enqueue([Voice(freq: 880, amp: 0.06, decay: 0.12, duration: 0.25, harmonic: 0.2),
+                 Voice(freq: 1320, amp: 0.05, decay: 0.15, duration: 0.3, harmonic: 0.2, delay: 0.07)])
+    }
+
+    func click() {
+        enqueue([Voice(freq: 700, amp: 0.05, decay: 0.05, duration: 0.12, harmonic: 0.1)])
+    }
+
+    func confirm() {
+        enqueue([Voice(freq: 660, amp: 0.06, decay: 0.15, duration: 0.3, harmonic: 0.2),
+                 Voice(freq: 990, amp: 0.06, decay: 0.2, duration: 0.4, harmonic: 0.2, delay: 0.09)])
+    }
+
+    func deny() {
+        enqueue([Voice(freq: 220, amp: 0.07, decay: 0.12, duration: 0.25, harmonic: 0.5, square: 0.4),
+                 Voice(freq: 180, amp: 0.07, decay: 0.15, duration: 0.3, harmonic: 0.5, delay: 0.12, square: 0.4)])
+    }
+
+    func cash() {
+        let notes: [Float] = [1046.5, 1318.5, 1568]
+        enqueue(notes.enumerated().map { i, f in Voice(freq: f, amp: 0.05, decay: 0.25, duration: 0.5, harmonic: 0.15, delay: Float(i) * 0.06) })
+    }
+
+    func dock() {
+        enqueue([Voice(freq: 110, sweep: 40, amp: 0.1, attack: 0.3, decay: 1.2, duration: 2.5, harmonic: 0.6)],
+                [NoiseBurst(amp: 0.12, decay: 0.8, duration: 2.0, cutoff: 0.02)])
+        let notes: [Float] = [392, 523.3, 659.3]
+        enqueue(notes.enumerated().map { i, f in Voice(freq: f, amp: 0.05, attack: 0.05, decay: 1.0, duration: 2, harmonic: 0.3, delay: 0.6 + Float(i) * 0.15) })
+    }
+
+    func cruiseCharge() {
+        enqueue([Voice(freq: 120, sweep: 260, amp: 0.08, attack: 0.4, decay: 1.5, duration: 2.0, harmonic: 0.5, vibratoRate: 12, vibratoDepth: 6)])
+    }
+
+    func cruiseExit() {
+        enqueue([Voice(freq: 300, sweep: -220, amp: 0.08, decay: 0.4, duration: 0.8, harmonic: 0.4)],
+                [NoiseBurst(amp: 0.15, decay: 0.4, duration: 0.9, cutoff: 0.04)])
+    }
+
+    func jump() {
+        enqueue([Voice(freq: 60, sweep: 600, amp: 0.12, attack: 0.8, decay: 1.6, duration: 3.2, harmonic: 0.7, vibratoRate: 6, vibratoDepth: 12)],
+                [NoiseBurst(amp: 0.25, decay: 1.2, duration: 3.0, cutoff: 0.03)])
+    }
+
+    func scanTick() {
+        enqueue([Voice(freq: 1760, amp: 0.03, decay: 0.04, duration: 0.08, harmonic: 0)])
+    }
+
+    func relic() {
+        let notes: [Float] = [196, 293.7, 392, 493.9, 587.3, 784]
+        enqueue(notes.enumerated().map { i, f in Voice(freq: f, amp: 0.06, attack: 0.4, decay: 3.5, duration: 7, harmonic: 0.4, delay: Float(i) * 0.25) })
+    }
+
+    // MARK: Audio thread
+
+    private func noise() -> Float {
+        seed = seed &* 1664525 &+ 1013904223
+        return Float(seed >> 9) / Float(1 << 23) * 2 - 1
+    }
+
+    private func render(_ out: UnsafeMutablePointer<Float>, _ count: Int, sampleRate: Float) {
+        lock.lock()
+        if !pending.isEmpty { voices += pending; pending.removeAll() }
+        if !pendingNoise.isEmpty { bursts += pendingNoise; pendingNoise.removeAll() }
+        lock.unlock()
+        let dt = 1 / sampleRate
+        let twoPi: Float = 2 * .pi
+        let tEngine = engine * effectsVolume, tCruise = cruise * effectsVolume
+        let tMusic = music * musicVolume, tAlarm: Float = alarm ? effectsVolume : 0
+        for i in 0..<count {
+            time += dt
+            if i % 32 == 0 {
+                smoothEngine += (tEngine - smoothEngine) * 0.01
+                smoothCruise += (tCruise - smoothCruise) * 0.006
+                smoothMusic += (tMusic - smoothMusic) * 0.004
+                smoothAlarm += (tAlarm - smoothAlarm) * 0.05
+            }
+            var s: Float = 0
+            let n = noise()
+            // Engine: two detuned low saws softened by a filter, plus hiss.
+            let ef = 46 + smoothEngine * 34
+            enginePhase += ef * dt
+            enginePhase2 += ef * 1.503 * dt
+            if enginePhase > 1 { enginePhase -= 1 }
+            if enginePhase2 > 1 { enginePhase2 -= 1 }
+            let saw = (enginePhase * 2 - 1) * 0.6 + (enginePhase2 * 2 - 1) * 0.4
+            rumbleLP += (saw - rumbleLP) * 0.04
+            s += rumbleLP * (0.05 + smoothEngine * 0.12)
+            roarLP += (n - roarLP) * (0.02 + smoothEngine * 0.03)
+            s += roarLP * smoothEngine * 0.35
+            // Cruise: rising wind.
+            roarLP2 += (n - roarLP2) * (0.01 + smoothCruise * 0.05)
+            s += roarLP2 * smoothCruise * 0.9
+            // Alarm: two-tone beeps.
+            if smoothAlarm > 0.01 {
+                alarmPhase += (fmod(time, 0.8) < 0.4 ? 880 : 660) * dt
+                if alarmPhase > 1 { alarmPhase -= 1 }
+                let on: Float = fmod(time, 0.4) < 0.25 ? 1 : 0
+                s += sin(alarmPhase * twoPi) * 0.025 * smoothAlarm * on
+            }
+            // Event voices.
+            var j = 0
+            while j < voices.count {
+                var v = voices[j]
+                if v.delay > 0 {
+                    v.delay -= dt
+                } else {
+                    v.t += dt
+                    v.freq += v.sweep * dt
+                    let f = v.vibratoDepth > 0 ? v.freq + sin(v.t * v.vibratoRate * twoPi) * v.vibratoDepth : v.freq
+                    v.phase += max(f, 1) * dt
+                    if v.phase > 1 { v.phase -= 1 }
+                    let env = min(v.t / v.attack, 1) * exp(-v.t / v.decay)
+                    var w = sin(v.phase * twoPi) + v.harmonic * sin(v.phase * 2 * twoPi)
+                    if v.square > 0 { w += v.square * (v.phase < 0.5 ? 1 : -1) }
+                    s += w * v.amp * env
+                }
+                if v.t > v.duration {
+                    voices.swapAt(j, voices.count - 1)
+                    voices.removeLast()
+                    continue
+                }
+                voices[j] = v
+                j += 1
+            }
+            var k = 0
+            while k < bursts.count {
+                var b = bursts[k]
+                if b.delay > 0 {
+                    b.delay -= dt
+                } else {
+                    b.t += dt
+                    b.lp += (n - b.lp) * b.cutoff
+                    s += b.lp * b.amp * exp(-b.t / b.decay) * 3
+                }
+                if b.t > b.duration {
+                    bursts.swapAt(k, bursts.count - 1)
+                    bursts.removeLast()
+                    continue
+                }
+                bursts[k] = b
+                k += 1
+            }
+            out[i] = tanh(s * master)
+        }
+        // Music: slow pads in a minor mode, a sparse high melody.
+        let bufferTime = Float(count) * dt
+        musicTimer -= bufferTime
+        if musicTimer <= 0 {
+            musicTimer = Float.random(in: 2.4...5.0)
+            let m = smoothMusic
+            if m > 0.02 && voices.count < 40 {
+                let roots: [Float] = [110, 98, 130.8, 87.3]
+                if Float.random(in: 0...1) < 0.22 { chordIndex = (chordIndex + 1) % roots.count }
+                let root = roots[chordIndex]
+                let chord: [Float] = [1, 1.2, 1.5, 2]
+                for (i, r) in chord.enumerated() where Float.random(in: 0...1) < 0.7 {
+                    voices.append(Voice(freq: root * r, amp: 0.022 * m, attack: 1.8, decay: 4.5, duration: 9,
+                                        harmonic: 0.3, delay: Float(i) * 0.3, vibratoRate: 0.3, vibratoDepth: 0.4))
+                }
+                if Float.random(in: 0...1) < 0.45 {
+                    let scale: [Float] = [1, 1.125, 1.2, 1.5, 1.6, 2, 2.4]
+                    let note = root * 4 * scale[Int.random(in: 0..<scale.count)]
+                    voices.append(Voice(freq: note, amp: 0.018 * m, attack: 0.05, decay: 1.8, duration: 4, harmonic: 0.1))
+                }
+            }
+        }
+    }
+}
