@@ -1,18 +1,8 @@
 import simd
 
-/// Animals living around the player: deer herds, songbirds, seagulls, butterflies and jumping fish.
+/// Small ambient life around the player: songbirds, seagulls, butterflies and jumping fish.
+/// Larger animals live in FaunaSystem.
 final class Wildlife {
-    struct Deer {
-        var position: float3
-        var yaw: Float
-        var speed: Float = 0
-        var fleeing = false
-        var timer: Float = 0
-        var phase: Float = 0
-        var grazing = true
-        var herd: Int
-    }
-
     struct Bird {
         var center: float3
         var radius: Float
@@ -36,16 +26,14 @@ final class Wildlife {
         var t: Float
     }
 
-    private(set) var deer: [Deer] = []
     private(set) var birds: [Bird] = []
     private(set) var butterflies: [Butterfly] = []
     private(set) var fish: [Fish] = []
     private var rng = SeededRandom(seed: 2024)
     private var spawnTimer: Float = 0
     private var fishTimer: Float = 2
-    private var nextHerd = 0
 
-    private let deerBody: Int, deerLeg: Int, birdBody: Int, birdWing: Int, gullBody: Int, gullWing: Int
+    private let birdBody: Int, birdWing: Int, gullBody: Int, gullWing: Int
     private let butterflyWing: Int, fishMesh: Int
     var splash: ((float3) -> Void)?
     var deerStartled: ((float3) -> Void)?
@@ -56,8 +44,6 @@ final class Wildlife {
             build(&b)
             return batch.register(GPUMesh(gpu: gpu, builder: b, label: name))
         }
-        deerBody = make("Deer") { ArchipelAssets.deerBody(&$0) }
-        deerLeg = make("Deer leg") { ArchipelAssets.deerLeg(&$0) }
         birdBody = make("Bird") { ArchipelAssets.bird(&$0, color: rgb(0x4A3A30)) }
         birdWing = make("Bird wing") { ArchipelAssets.wing(&$0, color: rgb(0x5A4A3A)) }
         gullBody = make("Gull") { ArchipelAssets.bird(&$0, color: rgb(0xF2F2EE)) }
@@ -67,7 +53,6 @@ final class Wildlife {
     }
 
     func reset() {
-        deer.removeAll()
         birds.removeAll()
         butterflies.removeAll()
         fish.removeAll()
@@ -85,45 +70,6 @@ final class Wildlife {
             spawnTimer = 1.5
             populate(player: player, world: world, night: night, rain: rain)
         }
-        // Deer.
-        for i in deer.indices {
-            var d = deer[i]
-            let toPlayer = player.xz - d.position.xz
-            let dist = simd_length(toPlayer)
-            if dist < 16 && !d.fleeing {
-                d.fleeing = true
-                d.timer = 6
-                deerStartled?(d.position)
-            }
-            d.timer -= dt
-            var targetSpeed: Float = 0
-            if d.fleeing {
-                let away = -toPlayer / max(dist, 0.01)
-                let target = atan2(-away.x, -away.y)
-                d.yaw += angleDelta(d.yaw, target) * damp(4, dt)
-                targetSpeed = 9
-                if d.timer <= 0 && dist > 40 { d.fleeing = false; d.timer = 3 }
-            } else if d.timer <= 0 {
-                d.grazing.toggle()
-                d.timer = d.grazing ? rng.float(3, 8) : rng.float(2, 5)
-                if !d.grazing { d.yaw += rng.float(-1.2, 1.2) }
-            } else if !d.grazing {
-                targetSpeed = 1.3
-            }
-            d.speed += (targetSpeed - d.speed) * damp(3, dt)
-            let fwd = float2(-sin(d.yaw), -cos(d.yaw))
-            var next = d.position.xz + fwd * d.speed * dt
-            let h = world.height(x: next.x, z: next.y)
-            if h < 0.5 || world.slope(x: next.x, z: next.y) > 0.5 {
-                d.yaw += .pi * 0.6
-                next = d.position.xz
-            }
-            d.position = float3(next.x, world.height(x: next.x, z: next.y), next.y)
-            d.phase += d.speed * dt * 2.4
-            deer[i] = d
-        }
-        deer.removeAll { simd_distance($0.position.xz, player.xz) > 380 }
-
         for i in birds.indices {
             birds[i].angle += birds[i].angularSpeed * dt
             birds[i].flap += dt * (birds[i].gull ? 5 : 14)
@@ -167,21 +113,6 @@ final class Wildlife {
     }
 
     private func populate(player: float3, world: WorldData, night: Float, rain: Float) {
-        // Deer herds in meadows and forest edges.
-        let herds = Set(deer.map(\.herd)).count
-        if herds < 3 {
-            let q = randomPoint(around: player, minR: 70, maxR: 220)
-            let h = world.height(x: q.x, z: q.y)
-            if h > 3 && h < 320 && world.slope(x: q.x, z: q.y) < 0.25 {
-                let herd = nextHerd
-                nextHerd += 1
-                for _ in 0..<(2 + rng.int(4)) {
-                    let p = q + float2(rng.float(-6, 6), rng.float(-6, 6))
-                    deer.append(Deer(position: float3(p.x, world.height(x: p.x, z: p.y), p.y), yaw: rng.float(0, 6.28),
-                                     timer: rng.float(1, 6), herd: herd))
-                }
-            }
-        }
         // Songbird flocks over land, gulls over the coast.
         let flocks = birds.count
         if flocks < 36 {
@@ -210,18 +141,6 @@ final class Wildlife {
     }
 
     func draw(_ batch: ObjectBatch, frustum: Frustum, camera: float3) {
-        for d in deer {
-            guard frustum.intersects(center: d.position + float3(0, 1, 0), radius: 2), simd_distance(d.position, camera) < 260 else { continue }
-            let root = float4x4(translation: d.position) * .rotationY(d.yaw)
-            let headDown: Float = d.grazing && !d.fleeing && d.speed < 0.3 ? 0.5 : 0
-            batch.add(deerBody, root * float4x4(translation: float3(0, 0, 0)) * .rotationX(-headDown * 0.15))
-            let legs: [(float3, Float)] = [(float3(-0.18, 0.92, -0.5), 0), (float3(0.18, 0.92, -0.5), .pi),
-                                           (float3(-0.18, 0.92, 0.5), .pi), (float3(0.18, 0.92, 0.5), 0)]
-            let amp: Float = min(d.speed * 0.12, 0.7)
-            for (p, off) in legs {
-                batch.add(deerLeg, root * float4x4(translation: p) * .rotationX(sin(d.phase + off) * amp))
-            }
-        }
         for b in birds {
             let p = b.center + float3(cos(b.angle) * b.radius, b.height - b.center.y + sin(b.angle * 2.3) * 2, sin(b.angle) * b.radius)
             guard simd_distance(p, camera) < 400, frustum.intersects(center: p, radius: 1) else { continue }
@@ -253,112 +172,14 @@ final class Wildlife {
             batch.add(fishMesh, float4x4(translation: p) * .rotationY(yaw) * .rotationX(pitch), castsShadow: false)
         }
     }
-}
 
-/// Villagers walking around their village.
-final class Villagers {
-    struct NPC {
-        var village: Int
-        var position: float3
-        var yaw: Float
-        var target: float3
-        var wait: Float
-        var phase: Float = 0
-        var rig: Int
-        var line: Int
-        var elder: Bool
-        var talking: Float = 0
-        var speed: Float = 0
-    }
-
-    private(set) var npcs: [NPC] = []
-    private let rigs: [CharacterRig]
-    private var rng = SeededRandom(seed: 77)
-
-    init(gpu: GPU, batch: ObjectBatch, villages: [Village], world: WorldData) {
-        let looks: [CharacterLook] = [
-            CharacterLook(skin: rgb(0xE0AC84), shirt: rgb(0xB8443A), pants: rgb(0x3B3A44), boots: rgb(0x4A3426), hair: rgb(0x2A1A10), accent: rgb(0xD9A441), hat: true),
-            CharacterLook(skin: rgb(0xC08A62), shirt: rgb(0x3E7A5A), pants: rgb(0x5A4A3A), boots: rgb(0x3A2A1E), hair: rgb(0x1A1210), accent: rgb(0xE0D0A0)),
-            CharacterLook(skin: rgb(0x8A5A3C), shirt: rgb(0xE0C04A), pants: rgb(0x2E3A5A), boots: rgb(0x2A2020), hair: rgb(0x101010), accent: rgb(0x3E8ED0), hat: true),
-            CharacterLook(skin: rgb(0xF0C8A8), shirt: rgb(0x7A5AA8), pants: rgb(0x4A4A4A), boots: rgb(0x4A3426), hair: rgb(0xC8A060), accent: rgb(0xE84A5A)),
-            CharacterLook(skin: rgb(0xD8A07A), shirt: rgb(0xEDE4D0), pants: rgb(0x6A4A30), boots: rgb(0x3A2A1E), hair: rgb(0xD8D8D8), accent: rgb(0x8A3E2A), cape: true),
-        ]
-        rigs = looks.map { CharacterRig(gpu: gpu, batch: batch, look: $0) }
-        for v in villages {
-            for k in 0..<5 {
-                let a = rng.float(0, 6.28)
-                let p = v.center.xz + float2(cos(a), sin(a)) * rng.float(4, 18)
-                let pos = float3(p.x, world.height(x: p.x, z: p.y), p.y)
-                npcs.append(NPC(village: v.id, position: pos, yaw: rng.float(0, 6.28), target: pos, wait: rng.float(0, 4),
-                                rig: k == 0 ? 4 : rng.int(4), line: rng.int(Lore.villagerLines.count), elder: k == 0))
-            }
-        }
-    }
-
-    func update(dt: Float, player: float3, villages: [Village], world: WorldData, props: PropSystem) {
-        for i in npcs.indices {
-            var n = npcs[i]
-            guard simd_distance(n.position.xz, player.xz) < 450 else { continue }
-            let center = villages[n.village].center
-            let toPlayer = player.xz - n.position.xz
-            if n.talking > 0 {
-                n.talking -= dt
-                let target = atan2(-toPlayer.x, -toPlayer.y)
-                n.yaw += angleDelta(n.yaw, target) * damp(6, dt)
-                n.speed = 0
-            } else if n.wait > 0 {
-                n.wait -= dt
-                n.speed += (0 - n.speed) * damp(6, dt)
-                if n.wait <= 0 {
-                    let a = rng.float(0, 6.28)
-                    let q = center.xz + float2(cos(a), sin(a)) * rng.float(3, n.elder ? 8 : 32)
-                    n.target = float3(q.x, world.height(x: q.x, z: q.y), q.y)
-                }
-            } else {
-                let d = n.target.xz - n.position.xz
-                let len = simd_length(d)
-                if len < 0.8 {
-                    n.wait = rng.float(2, 9)
-                } else {
-                    let dir = d / len
-                    let target = atan2(-dir.x, -dir.y)
-                    n.yaw += angleDelta(n.yaw, target) * damp(5, dt)
-                    n.speed += (1.4 - n.speed) * damp(3, dt)
-                    let fwd = float2(-sin(n.yaw), -cos(n.yaw))
-                    var p = n.position + float3(fwd.x, 0, fwd.y) * n.speed * dt
-                    let resolved = props.resolveCollisions(position: p, radius: 0.35, height: 1.8)
-                    if simd_distance(resolved.xz, p.xz) > 0.01 { n.wait = 0.5 }
-                    p = resolved
-                    p.y = world.height(x: p.x, z: p.z)
-                    if p.y < 0.4 { n.wait = 1 } else { n.position = p }
-                }
-            }
-            n.phase += n.speed * dt / 0.95 * .pi
-            npcs[i] = n
-        }
-    }
-
-    func nearest(to p: float3, within r: Float) -> Int? {
-        var best: Int?
-        var bd = r
-        for (i, n) in npcs.enumerated() {
-            let d = simd_distance(n.position, p)
-            if d < bd { bd = d; best = i }
-        }
-        return best
-    }
-
-    func talk(_ i: Int) -> NPC {
-        npcs[i].talking = 5
-        npcs[i].line = (npcs[i].line + 1) % Lore.villagerLines.count
-        return npcs[i]
-    }
-
-    func draw(_ batch: ObjectBatch, frustum: Frustum, camera: float3, time: Float) {
-        for n in npcs {
-            guard simd_distance(n.position, camera) < 220, frustum.intersects(center: n.position + float3(0, 1, 0), radius: 1.2) else { continue }
-            let pose: CharacterPose = n.speed > 0.3 ? .walk : .idle
-            rigs[n.rig].draw(batch, position: n.position, yaw: n.yaw, pose: pose, phase: n.phase, time: time + Float(n.rig))
-        }
+    /// Kinds of small animals currently visible near a point (bestiary ids).
+    func sightings(near p: float3) -> [String] {
+        var ids: [String] = []
+        if birds.contains(where: { !$0.gull && simd_distance($0.center, p) < $0.radius + 45 }) { ids.append("songbird") }
+        if birds.contains(where: { $0.gull && simd_distance($0.center, p) < $0.radius + 45 }) { ids.append("gull") }
+        if butterflies.contains(where: { simd_distance($0.position, p) < 12 }) { ids.append("butterfly") }
+        if fish.contains(where: { simd_distance($0.start, p) < 40 }) { ids.append("salmon") }
+        return ids
     }
 }

@@ -92,6 +92,16 @@ fragment float4 terrainFragment(TerrainVOut in [[stage_in]],
     float3 H = normalize(L + V);
     float spec = pow(saturate(dot(N, H)), 60.0) * (snow * 0.2 + wet * 0.6);
     lit += U.lightColor.rgb * spec * sh;
+    // Sunlight caustics dancing on the shallow sea floor.
+    if (h < 0.4 && h > -14.0) {
+        float t = U.cameraPos.w;
+        float2 cp = wp.xz * 0.32;
+        float c1 = vnoise(cp + float2(t * 0.33, t * 0.21), 91U);
+        float c2 = vnoise(cp * 1.37 - float2(t * 0.24, -t * 0.29), 93U);
+        float caustic = pow(1.0 - abs(c1 - c2), 9.0);
+        float depthFade = smoothstep(0.4, -0.3, h) * exp(h * 0.16) * (1.0 - smoothstep(60.0, 220.0, dist));
+        lit += col * U.lightColor.rgb * caustic * sh * depthFade * 2.2 * saturate(L.y + 0.1);
+    }
     if (h < 0.0) lit *= exp(h * float3(0.30, 0.10, 0.07));
     lit = applyFog(lit, wp, U, skyLut);
     return float4(lit, 1.0);

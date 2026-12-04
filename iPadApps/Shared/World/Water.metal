@@ -76,8 +76,15 @@ fragment float4 waterFragment(WaterVOut in [[stage_in]],
     float3 reflection = skyRadiance(skyLut, normalize(R));
     float spec = pow(saturate(dot(normalize(R), L)), 700.0) * 60.0 + pow(saturate(dot(normalize(R), L)), 60.0) * 0.4;
     reflection += U.lightColor.rgb * spec * sh;
+    // Glitter: tiny facets catching the sun, very bright so they bloom.
+    float glint = pow(saturate(dot(normalize(R), L)), 14.0);
+    float sparkleN = vnoise(wp.xz * 3.1 + float2(t * 1.7, -t * 1.3), 47U) * vnoise(wp.xz * 4.7 - float2(t * 1.1, t * 0.9), 49U);
+    float sparkle = smoothstep(0.5, 0.72, sparkleN) * glint * (1.0 - smoothstep(40.0, 600.0, dist));
+    reflection += U.lightColor.rgb * sparkle * 30.0 * sh * (1.0 - U.sunDir.w);
 
-    float3 body = mix(W.shallow.rgb, W.deep.rgb, smoothstep(0.0, 14.0, depth));
+    float3 body = mix(W.shallow.rgb * 1.15, W.deep.rgb, smoothstep(0.0, 16.0, depth));
+    // Lagoon glow: very shallow water over sand turns bright turquoise.
+    body = mix(body, W.shallow.rgb * float3(1.1, 1.25, 1.15), smoothstep(3.0, 0.4, depth) * 0.5);
     float3 bodyLight = U.ambientTop.rgb * 0.45 + U.lightColor.rgb * max(L.y, 0.0) * 0.12 * sh;
     body *= bodyLight;
     // Light scattering in wave crests facing the sun.

@@ -13,6 +13,11 @@ final class SoundScape {
     var master: Float = 0.9
     var musicEnabled = true
     var effectsEnabled = true
+    /// Volumes from the settings (0…1).
+    var musicVolume: Float = 1
+    var ambienceVolume: Float = 1
+    var effectsVolume: Float = 1
+    var animalsEnabled = true
 
     private let engine = AVAudioEngine()
     private var source: AVAudioSourceNode?
@@ -32,6 +37,9 @@ final class SoundScape {
         var delay: Float = 0
         var t: Float = 0
         var phase: Float = 0
+        var vibratoRate: Float = 0
+        var vibratoDepth: Float = 0
+        var h3: Float = 0
     }
 
     struct NoiseBurst {
@@ -86,12 +94,101 @@ final class SoundScape {
 
     // MARK: Events (main thread)
 
-    private func enqueue(_ v: [Voice], _ n: [NoiseBurst] = []) {
+    private func enqueue(_ v: [Voice], _ n: [NoiseBurst] = [], gain: Float = 1) {
         guard effectsEnabled else { return }
+        let k = effectsVolume * gain
+        guard k > 0.001 else { return }
         lock.lock()
-        pending += v
-        pendingNoise += n
+        pending += v.map { var x = $0; x.amp *= k; return x }
+        pendingNoise += n.map { var x = $0; x.amp *= k; return x }
         lock.unlock()
+    }
+
+    /// Synthesized animal calls (volume already includes distance attenuation).
+    func animal(_ call: FaunaCall, volume: Float) {
+        guard animalsEnabled else { return }
+        let v = min(max(volume, 0), 1)
+        var voices: [Voice] = []
+        var noise: [NoiseBurst] = []
+        func r(_ a: Float, _ b: Float) -> Float { Float.random(in: a...b) }
+        switch call {
+        case .moo:
+            let f = r(105, 130)
+            voices.append(Voice(freq: f, sweep: -8, amp: 0.16, attack: 0.18, decay: 0.9, duration: 1.6, harmonic: 0.9,
+                                vibratoRate: 4, vibratoDepth: 2.5, h3: 0.6))
+        case .baa:
+            let f = r(330, 420)
+            for k in 0..<2 {
+                voices.append(Voice(freq: f, sweep: -30, amp: 0.08, attack: 0.04, decay: 0.3, duration: 0.55, harmonic: 0.8,
+                                    delay: Float(k) * 0.5, vibratoRate: 11, vibratoDepth: 28, h3: 0.7))
+            }
+        case .neigh:
+            voices.append(Voice(freq: r(650, 760), sweep: -420, amp: 0.07, attack: 0.05, decay: 0.6, duration: 1.1, harmonic: 0.6,
+                                vibratoRate: 15, vibratoDepth: 55, h3: 0.4))
+            noise.append(NoiseBurst(amp: 0.05, decay: 0.15, duration: 0.3, cutoff: 0.2, delay: 1.0))
+        case .oink:
+            for k in 0..<Int.random(in: 2...3) {
+                voices.append(Voice(freq: r(180, 230), sweep: -160, amp: 0.08, attack: 0.01, decay: 0.09, duration: 0.2,
+                                    harmonic: 0.95, delay: Float(k) * 0.22, h3: 0.8))
+            }
+        case .cluck:
+            for k in 0..<Int.random(in: 2...5) {
+                voices.append(Voice(freq: r(520, 700), sweep: -300, amp: 0.05, attack: 0.004, decay: 0.04, duration: 0.1,
+                                    harmonic: 0.7, delay: Float(k) * r(0.12, 0.2), h3: 0.5))
+            }
+        case .rooster:
+            let notes: [(Float, Float, Float)] = [(560, 0, 0.18), (720, 0.2, 0.2), (820, 0.42, 0.55), (620, 1.0, 0.25)]
+            for (f, d, len) in notes {
+                voices.append(Voice(freq: f, sweep: 60, amp: 0.06, attack: 0.02, decay: len, duration: len * 1.6, harmonic: 0.8,
+                                    delay: d, vibratoRate: 18, vibratoDepth: 25, h3: 0.6))
+            }
+        case .quack:
+            for k in 0..<Int.random(in: 2...4) {
+                voices.append(Voice(freq: r(420, 520), sweep: -250, amp: 0.06, attack: 0.008, decay: 0.08, duration: 0.18,
+                                    harmonic: 0.95, delay: Float(k) * 0.2, h3: 0.9))
+            }
+        case .bark:
+            for k in 0..<Int.random(in: 1...3) {
+                voices.append(Voice(freq: r(380, 480), sweep: -900, amp: 0.09, attack: 0.005, decay: 0.07, duration: 0.15,
+                                    harmonic: 0.8, delay: Float(k) * 0.28, h3: 0.6))
+                noise.append(NoiseBurst(amp: 0.06, decay: 0.05, duration: 0.12, cutoff: 0.3, delay: Float(k) * 0.28))
+            }
+        case .meow:
+            voices.append(Voice(freq: r(520, 620), sweep: -260, amp: 0.05, attack: 0.08, decay: 0.35, duration: 0.7, harmonic: 0.5,
+                                vibratoRate: 6, vibratoDepth: 12, h3: 0.3))
+        case .howl:
+            voices.append(Voice(freq: r(360, 420), sweep: 45, amp: 0.06, attack: 0.6, decay: 2.2, duration: 3.6, harmonic: 0.25,
+                                vibratoRate: 5, vibratoDepth: 9, h3: 0.1))
+        case .growl:
+            voices.append(Voice(freq: r(70, 90), sweep: -5, amp: 0.12, attack: 0.1, decay: 0.8, duration: 1.4, harmonic: 0.9,
+                                vibratoRate: 24, vibratoDepth: 12, h3: 0.8))
+            noise.append(NoiseBurst(amp: 0.05, decay: 0.6, duration: 1.2, cutoff: 0.04))
+        case .whale:
+            voices.append(Voice(freq: r(85, 110), sweep: 35, amp: 0.12, attack: 1.0, decay: 2.8, duration: 5.5, harmonic: 0.3,
+                                vibratoRate: 0.7, vibratoDepth: 6, h3: 0.15))
+            voices.append(Voice(freq: r(520, 680), sweep: -140, amp: 0.035, attack: 0.8, decay: 2.0, duration: 4, harmonic: 0.1,
+                                delay: 1.6, vibratoRate: 1.4, vibratoDepth: 18))
+        case .dolphin:
+            voices.append(Voice(freq: r(5200, 6400), sweep: -3600, amp: 0.025, attack: 0.01, decay: 0.25, duration: 0.45, harmonic: 0.05))
+            for k in 0..<8 {
+                noise.append(NoiseBurst(amp: 0.03, decay: 0.006, duration: 0.02, cutoff: 0.9, delay: 0.5 + Float(k) * 0.035))
+            }
+        case .eagle:
+            voices.append(Voice(freq: r(2300, 2700), sweep: -1300, amp: 0.035, attack: 0.02, decay: 0.45, duration: 0.8, harmonic: 0.2,
+                                vibratoRate: 32, vibratoDepth: 160))
+        case .squeak:
+            voices.append(Voice(freq: r(2600, 3200), sweep: -900, amp: 0.025, attack: 0.004, decay: 0.05, duration: 0.12, harmonic: 0.1))
+        case .seal:
+            for k in 0..<3 {
+                voices.append(Voice(freq: r(260, 320), sweep: -120, amp: 0.07, attack: 0.01, decay: 0.12, duration: 0.25,
+                                    harmonic: 0.95, delay: Float(k) * 0.3, h3: 0.9))
+            }
+        case .owl:
+            voices.append(Voice(freq: 420, sweep: -40, amp: 0.05, attack: 0.05, decay: 0.3, duration: 0.6, harmonic: 0.1))
+            voices.append(Voice(freq: 400, sweep: -60, amp: 0.05, attack: 0.08, decay: 0.6, duration: 1.2, harmonic: 0.1,
+                                delay: 0.7, vibratoRate: 9, vibratoDepth: 12))
+        }
+        enqueue(voices, noise, gain: v)
     }
 
     func footstep(surface: Int) {
@@ -146,7 +243,8 @@ final class SoundScape {
         if !pendingNoise.isEmpty { bursts += pendingNoise; pendingNoise.removeAll() }
         lock.unlock()
         let dt = 1 / sampleRate
-        let targets: [Float] = [wind, waves, rain, birds, crickets, musicEnabled ? music : 0]
+        let amb = ambienceVolume
+        let targets: [Float] = [wind * amb, waves * amb, rain * amb, birds * amb, crickets * amb, musicEnabled ? music * musicVolume : 0]
         let twoPi: Float = 2 * .pi
         for i in 0..<count {
             time += dt
@@ -184,10 +282,13 @@ final class SoundScape {
                 } else {
                     v.t += dt
                     v.freq += v.sweep * dt
-                    v.phase += v.freq * dt
+                    let f = v.vibratoDepth > 0 ? v.freq + sin(v.t * v.vibratoRate * twoPi) * v.vibratoDepth : v.freq
+                    v.phase += max(f, 1) * dt
                     if v.phase > 1 { v.phase -= 1 }
                     let env = min(v.t / v.attack, 1) * exp(-v.t / v.decay)
-                    s += (sin(v.phase * twoPi) + v.harmonic * sin(v.phase * 2 * twoPi)) * v.amp * env
+                    var w = sin(v.phase * twoPi) + v.harmonic * sin(v.phase * 2 * twoPi)
+                    if v.h3 > 0 { w += v.h3 * sin(v.phase * 3 * twoPi) }
+                    s += w * v.amp * env
                 }
                 if v.t > v.duration {
                     voices.swapAt(j, voices.count - 1)

@@ -7,7 +7,7 @@ struct WaterStyle {
     var deep: float4
     var params: float4   // wave strength, clarity, foam, ice
 
-    static let tropical = WaterStyle(shallow: rgb(0x3FC8C0), deep: rgb(0x0B3A66), params: float4(1, 0.32, 1, 0))
+    static let tropical = WaterStyle(shallow: rgb(0x34D6C8), deep: rgb(0x0A3C78), params: float4(1, 0.28, 1, 0))
     static let northern = WaterStyle(shallow: rgb(0x4E9C9A), deep: rgb(0x0E2C40), params: float4(0.9, 0.22, 0.8, 0))
 }
 

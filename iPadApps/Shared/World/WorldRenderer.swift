@@ -61,6 +61,21 @@ struct WorldEnvironment {
     var pollen: Float = 0.5
 }
 
+/// Image settings chosen by the player (Paramètres › Graphismes / Couleurs).
+struct GraphicsOptions: Equatable {
+    var godRays: Float = 1
+    var lensFlare: Float = 0.7
+    var bloom: Float = 1.15
+    var saturation: Float = 1.12
+    var vibrance: Float = 0.35
+    var contrast: Float = 1.07
+    var sharpen: Float = 0.4
+    var chromatic: Float = 0.0012
+    var vignette: Float = 0.32
+    var grain: Float = 0.01
+    var splitTone: Float = 0.55
+}
+
 /// Owns every renderer of an open world and encodes a frame in the right order:
 /// sky LUT + terrain shadows → shadow cascades → HDR scene → bloom / tonemap.
 final class WorldRenderer {
@@ -81,6 +96,7 @@ final class WorldRenderer {
     var playerPosition = float3.zero
     var postUniforms = PostUniforms()
     var exposureBias: Float = 1
+    var graphics = GraphicsOptions()
     private(set) var skyState = SkyState()
     private(set) var uniforms = FrameUniforms()
     private(set) var frustum = Frustum(viewProj: .identity)
@@ -220,7 +236,9 @@ final class WorldRenderer {
             var pu = postUniforms
             pu.exposure = skyState.exposure * exposureBias
             pu.misc.x = time
-            pu.misc.w = camera.position.y < -0.05 ? 1 : 0
+            let underwater = camera.position.y < -0.05
+            pu.misc.w = underwater ? 1 : 0
+            applyGraphics(&pu, width: width, height: height, underwater: underwater)
             post.finish(commandBuffer: cb, output: drawable.texture, uniforms: pu)
             cb.present(drawable)
         }
@@ -231,6 +249,39 @@ final class WorldRenderer {
             done?()
         }
         cb.commit()
+    }
+
+    /// Grading, light shafts and lens flare from the player's graphics options.
+    private func applyGraphics(_ pu: inout PostUniforms, width: Int, height: Int, underwater: Bool) {
+        let g = graphics
+        pu.params.y *= g.bloom
+        pu.params.z = g.vignette
+        pu.params.w = g.saturation
+        pu.misc.y = g.grain
+        pu.misc.z = g.contrast
+        pu.grade = float4(g.vibrance, g.sharpen, g.chromatic, g.splitTone)
+        pu.rays.w = Float(width) / Float(max(height, 1))
+        pu.rays.z = 0
+        pu.rayColor.w = 0
+        guard !underwater, g.godRays > 0 || g.lensFlare > 0 else { return }
+        let s = skyState
+        let useSun = s.sunDir.y > -0.03
+        let L = useSun ? s.sunDir : s.moonDir
+        guard L.y > -0.05 else { return }
+        let clip = uniforms.viewProj * float4(camera.position + L * 5000, 1)
+        guard clip.w > 0.001 else { return }
+        let ndc = float2(clip.x, clip.y) / clip.w
+        pu.rays.x = ndc.x * 0.5 + 0.5
+        pu.rays.y = 0.5 - ndc.y * 0.5
+        let edge = max(abs(ndc.x), abs(ndc.y))
+        let facing = saturate(simd_dot(camera.forward, L))
+        let weather = (1 - env.cloudCover * 0.65) * (1 - env.rain)
+        let horizon = smoothstepf(-0.05, 0.06, L.y)
+        pu.rays.z = g.godRays * facing * weather * horizon * (useSun ? 0.45 : 0.15) * saturate((1.9 - edge) / 0.9)
+        let lc = s.lightColor
+        let m = max(lc.x, max(lc.y, lc.z), 1e-3)
+        pu.rayColor = float4(lc / m * float3(1, 0.93, 0.82),
+                             g.lensFlare * weather * horizon * (useSun ? 1 : 0.2) * saturate((1.08 - edge) / 0.15))
     }
 
     /// Projects a world position to view coordinates (points), or nil when behind the camera.

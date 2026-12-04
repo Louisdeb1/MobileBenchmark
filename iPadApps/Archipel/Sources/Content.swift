@@ -80,6 +80,7 @@ struct SaveData: Codable {
     var distanceSwum: Float = 0
     var distanceSailed: Float = 0
     var started = false
+    var bestiary: [String]? = nil
 
     static var url: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("archipel-save.json")
@@ -144,4 +145,53 @@ struct FogOfWar {
     var exploredFraction: Float {
         Float(cells.reduce(0) { $0 + ($1 > 128 ? 1 : 0) }) / Float(cells.count)
     }
+}
+
+/// Every species the player can observe, with a hint telling where to look.
+enum Bestiary {
+    struct Entry: Identifiable {
+        let id: String
+        let name: String
+        let symbol: String
+        let hint: String
+    }
+
+    static let entries: [Entry] = [
+        Entry(id: "deer", name: "Cerf élaphe", symbol: "hare.fill", hint: "Prairies et lisières, en petites hardes."),
+        Entry(id: "fox", name: "Renard roux", symbol: "pawprint.fill", hint: "Forêts, discret et solitaire."),
+        Entry(id: "boar", name: "Sanglier", symbol: "pawprint.fill", hint: "Sous-bois, souvent en famille."),
+        Entry(id: "rabbit", name: "Lapin de garenne", symbol: "hare.fill", hint: "Prairies dégagées."),
+        Entry(id: "bear", name: "Ours brun", symbol: "pawprint.fill", hint: "Grandes forêts. Garde tes distances."),
+        Entry(id: "wolf", name: "Loup gris", symbol: "pawprint.fill", hint: "Montagnes, en meute. On les entend la nuit."),
+        Entry(id: "goat", name: "Bouquetin", symbol: "mountain.2.fill", hint: "Pentes rocheuses des montagnes."),
+        Entry(id: "hedgehog", name: "Hérisson", symbol: "leaf.fill", hint: "Forêts, surtout au crépuscule."),
+        Entry(id: "squirrel", name: "Écureuil roux", symbol: "tree.fill", hint: "Forêts, près des arbres."),
+        Entry(id: "sheep", name: "Mouton", symbol: "cloud.fill", hint: "Pâturages des villages."),
+        Entry(id: "cow", name: "Vache", symbol: "pawprint.fill", hint: "Pâturages des villages."),
+        Entry(id: "horse", name: "Cheval", symbol: "figure.equestrian.sports", hint: "Pâturages des villages."),
+        Entry(id: "pig", name: "Cochon", symbol: "pawprint.fill", hint: "Autour des maisons."),
+        Entry(id: "chicken", name: "Poule", symbol: "bird.fill", hint: "Dans chaque village."),
+        Entry(id: "rooster", name: "Coq", symbol: "sunrise.fill", hint: "Il chante à l'aube dans les villages."),
+        Entry(id: "dog", name: "Chien", symbol: "dog.fill", hint: "Les villages. Il aime suivre les voyageurs."),
+        Entry(id: "cat", name: "Chat", symbol: "cat.fill", hint: "Les ruelles des villages."),
+        Entry(id: "duck", name: "Canard colvert", symbol: "bird.fill", hint: "Eaux calmes près des côtes, avec ses petits."),
+        Entry(id: "heron", name: "Héron cendré", symbol: "bird.fill", hint: "Eaux peu profondes."),
+        Entry(id: "flamingo", name: "Flamant rose", symbol: "bird.fill", hint: "Lagunes peu profondes, en colonie."),
+        Entry(id: "crab", name: "Crabe", symbol: "ladybug.fill", hint: "Plages de sable."),
+        Entry(id: "turtle", name: "Tortue marine", symbol: "tortoise.fill", hint: "Plages tranquilles et eaux côtières."),
+        Entry(id: "seal", name: "Phoque", symbol: "fish.fill", hint: "Plages et rochers au bord de l'eau."),
+        Entry(id: "dolphin", name: "Grand dauphin", symbol: "water.waves", hint: "Au large des côtes. Ils sautent !"),
+        Entry(id: "whale", name: "Baleine à bosse", symbol: "water.waves", hint: "Haute mer. Guette son souffle."),
+        Entry(id: "fishSchool", name: "Banc de sardines", symbol: "fish.fill", hint: "Sous l'eau claire des criques."),
+        Entry(id: "salmon", name: "Saumon", symbol: "fish.fill", hint: "Il bondit hors de l'eau près des côtes."),
+        Entry(id: "eagle", name: "Aigle royal", symbol: "bird.fill", hint: "Il plane au-dessus des sommets."),
+        Entry(id: "owl", name: "Chouette hulotte", symbol: "moon.fill", hint: "Forêts, la nuit."),
+        Entry(id: "bat", name: "Chauve-souris", symbol: "moon.stars.fill", hint: "La nuit, partout."),
+        Entry(id: "gull", name: "Goéland", symbol: "bird.fill", hint: "Au-dessus des côtes."),
+        Entry(id: "songbird", name: "Passereau", symbol: "bird", hint: "Au-dessus des prairies et des bois."),
+        Entry(id: "butterfly", name: "Papillon", symbol: "sparkles", hint: "Prairies, par beau temps."),
+        Entry(id: "firefly", name: "Luciole", symbol: "sparkle", hint: "Prairies, les nuits sans pluie."),
+    ]
+
+    static func name(_ id: String) -> String { entries.first { $0.id == id }?.name ?? id }
 }

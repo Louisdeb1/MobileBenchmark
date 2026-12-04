@@ -19,6 +19,8 @@ struct GameHUD: View {
                     JournalView(game: game, hud: hud)
                 case .pause:
                     PauseView(game: game, hud: hud)
+                case .settings:
+                    SettingsView(game: game, hud: hud)
                 case .none:
                     if !ShotMode.isActive || ShotMode.index == 4 || ShotMode.index == 6 {
                         PlayHUD(game: game, hud: hud)
@@ -84,6 +86,10 @@ struct TitleView: View {
                     } else {
                         TitleButton(title: "Commencer l'aventure", symbol: "play.fill") { game.newGame() }
                     }
+                    TitleButton(title: "Paramètres", symbol: "gearshape.fill", secondary: true) {
+                        hud.settingsReturn = .title
+                        hud.overlay = .settings
+                    }
                 }
                 .padding(.bottom, 70)
             }
@@ -115,13 +121,15 @@ struct TitleButton: View {
 struct PlayHUD: View {
     let game: ArchipelGame
     @ObservedObject var hud: HUDState
+    @ObservedObject var settings = SettingsStore.shared
 
     var body: some View {
+        let cfg = settings.value
         ZStack {
             if !hud.hideHUD {
                 // Touch controls.
                 HStack(spacing: 0) {
-                    VirtualJoystick(input: game.input, radius: 66)
+                    VirtualJoystick(input: game.input, radius: CGFloat(66 * cfg.joystickSize))
                         .frame(maxWidth: .infinity)
                     LookPad(input: game.input)
                         .frame(maxWidth: .infinity)
@@ -130,12 +138,25 @@ struct PlayHUD: View {
 
                 VStack {
                     HStack(alignment: .top) {
-                        Counters(hud: hud)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Counters(hud: hud)
+                            if cfg.showFPS {
+                                Text("\(hud.fps) i/s")
+                                    .font(.caption.monospacedDigit().weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(.black.opacity(0.35), in: Capsule())
+                                    .foregroundStyle(hud.fps >= 55 ? .green : (hud.fps >= 28 ? .yellow : .red))
+                            }
+                        }
                         Spacer()
-                        Compass(heading: hud.heading, markers: hud.markers)
+                        if cfg.showCompass {
+                            Compass(heading: hud.heading, markers: hud.markers)
+                        }
                         Spacer()
                         TopButtons(hud: hud)
                     }
+                    .scaleEffect(CGFloat(cfg.hudScale), anchor: .top)
                     .padding(.horizontal, 22)
                     .padding(.top, 14)
                     if let toast = hud.toast {
@@ -145,11 +166,11 @@ struct PlayHUD: View {
                     }
                     Spacer()
                     if let dialog = hud.dialog {
-                        DialogView(line: dialog)
+                        DialogView(line: dialog, scale: CGFloat(cfg.dialogSize))
                             .transition(.opacity)
                             .padding(.bottom, 8)
                     }
-                    if let prompt = hud.prompt {
+                    if let prompt = hud.prompt, cfg.showPrompts || hud.dialog == nil {
                         Button {
                             game.input.press("interact")
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { game.input.release("interact") }
@@ -196,7 +217,7 @@ struct PlayHUD: View {
                 LookPad(input: game.input).ignoresSafeArea()
             }
 
-            if let title = hud.regionTitle {
+            if let title = hud.regionTitle, cfg.showRegionTitles {
                 VStack(spacing: 6) {
                     Rectangle().fill(.white.opacity(0.6)).frame(width: 220, height: 1)
                     Text(title)
@@ -337,14 +358,15 @@ struct ToastView: View {
 
 struct DialogView: View {
     let line: DialogLine
+    var scale: CGFloat = 1
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(line.speaker).font(.subheadline.weight(.bold)).foregroundStyle(.orange)
-            Text(line.text).font(.body).foregroundStyle(.white)
+            Text(line.speaker).font(.system(size: 15 * scale, weight: .bold)).foregroundStyle(.orange)
+            Text(line.text).font(.system(size: 17 * scale)).foregroundStyle(.white)
         }
         .padding(18)
-        .frame(maxWidth: 620, alignment: .leading)
+        .frame(maxWidth: 620 * scale, alignment: .leading)
         .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.2), lineWidth: 1))
         .allowsHitTesting(false)
@@ -407,11 +429,6 @@ struct ActionButtons: View {
 struct PauseView: View {
     let game: ArchipelGame
     @ObservedObject var hud: HUDState
-    @AppStorage("quality") private var quality = 1
-    @AppStorage("sensitivity") private var sensitivity = 1.0
-    @AppStorage("invertY") private var invertY = false
-    @AppStorage("musicOn") private var musicOn = true
-    @AppStorage("effectsOn") private var effectsOn = true
     @State private var timeOfDay: Double = 0.3
     @State private var weather = 0
 
@@ -423,7 +440,8 @@ struct PauseView: View {
                     Text("Pause").font(.system(size: 44, weight: .light, design: .serif))
                     menuButton("Reprendre", "play.fill") { hud.overlay = .none }
                     menuButton("Carte", "map.fill") { hud.overlay = .map; hud.mapVersion += 1 }
-                    menuButton("Journal", "book.closed.fill") { hud.overlay = .journal }
+                    menuButton("Journal et bestiaire", "book.closed.fill") { hud.overlay = .journal }
+                    menuButton("Paramètres", "gearshape.fill") { hud.settingsReturn = .pause; hud.overlay = .settings }
                     menuButton("Mode photo", "camera.fill") { hud.hideHUD = true; hud.overlay = .none }
                     menuButton("Écran titre", "house.fill") {
                         game.storeSave()
@@ -431,28 +449,9 @@ struct PauseView: View {
                         hud.overlay = .title
                     }
                 }
-                .frame(width: 280)
+                .frame(width: 300)
                 Form {
-                    Section("Graphismes") {
-                        Picker("Qualité", selection: $quality) {
-                            Text("Économie").tag(0)
-                            Text("Équilibrée").tag(1)
-                            Text("Haute").tag(2)
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                    Section("Contrôles") {
-                        VStack(alignment: .leading) {
-                            Text("Sensibilité de la caméra")
-                            Slider(value: $sensitivity, in: 0.4...2.2)
-                        }
-                        Toggle("Inverser l'axe vertical", isOn: $invertY)
-                    }
-                    Section("Son") {
-                        Toggle("Musique", isOn: $musicOn)
-                        Toggle("Bruitages", isOn: $effectsOn)
-                    }
-                    Section("Monde (mode photo)") {
+                    Section {
                         VStack(alignment: .leading) {
                             Text("Heure : \(String(format: "%02dh", Int(timeOfDay * 24)))")
                             Slider(value: $timeOfDay, in: 0...0.999)
@@ -466,11 +465,15 @@ struct PauseView: View {
                         }
                         .pickerStyle(.segmented)
                         .onChange(of: weather) { _, w in game.setWeather(w) }
+                    } header: {
+                        Text("Monde (mode photo)")
+                    } footer: {
+                        Text("Choisis l'heure et le temps, puis passe en mode photo. Touche deux fois l'écran pour revenir.")
                     }
                 }
                 .scrollContentBackground(.hidden)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
-                .frame(width: 460, height: 560)
+                .frame(width: 460, height: 330)
             }
             .foregroundStyle(.white)
             .environment(\.colorScheme, .dark)
@@ -479,10 +482,6 @@ struct PauseView: View {
             timeOfDay = Double(game.renderer?.env.timeOfDay ?? 0.3)
             weather = game.autoWeather ? 0 : weather
         }
-        .onChange(of: sensitivity) { _, v in game.lookSensitivity = Float(v) }
-        .onChange(of: invertY) { _, v in game.invertY = v }
-        .onChange(of: musicOn) { _, v in game.sound.musicEnabled = v }
-        .onChange(of: effectsOn) { _, v in game.sound.effectsEnabled = v }
     }
 
     private func menuButton(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
@@ -509,15 +508,6 @@ extension ArchipelGame {
         default: break
         }
     }
-
-    func syncSettings() {
-        let d = UserDefaults.standard
-        if d.object(forKey: "sensitivity") != nil { lookSensitivity = Float(d.double(forKey: "sensitivity")) }
-        invertY = d.bool(forKey: "invertY")
-        if d.object(forKey: "musicOn") != nil { sound.musicEnabled = d.bool(forKey: "musicOn") }
-        if d.object(forKey: "effectsOn") != nil { sound.effectsEnabled = d.bool(forKey: "effectsOn") }
-        applyQuality(d.object(forKey: "quality") != nil ? d.integer(forKey: "quality") : 1)
-    }
 }
 
 struct JournalView: View {
@@ -540,6 +530,7 @@ struct JournalView: View {
                 Picker("", selection: $tab) {
                     Text("Objectifs").tag(0)
                     Text("Carnet").tag(1)
+                    Text("Bestiaire").tag(4)
                     Text("Planeur").tag(2)
                     Text("Statistiques").tag(3)
                 }
@@ -549,6 +540,7 @@ struct JournalView: View {
                     case 0: objectives
                     case 1: notebook
                     case 2: gliders
+                    case 4: bestiary
                     default: stats
                     }
                 }
@@ -583,6 +575,44 @@ struct JournalView: View {
                 Text("Astuce : chaque groupe de 5 éclats et chaque sanctuaire augmentent ton endurance.")
                     .font(.footnote).foregroundStyle(.secondary).padding(.top, 8)
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var bestiary: some View {
+        let seen = Set(game.save.bestiary ?? [])
+        let found = Bestiary.entries.filter { seen.contains($0.id) }.count
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Espèces observées").font(.title3.weight(.semibold))
+                Spacer()
+                Text("\(found) / \(Bestiary.entries.count)").font(.title3.monospacedDigit()).foregroundStyle(.mint)
+            }
+            ProgressView(value: Double(found), total: Double(max(Bestiary.entries.count, 1))).tint(.mint)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                ForEach(Bestiary.entries) { e in
+                    let known = seen.contains(e.id)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            Image(systemName: known ? e.symbol : "questionmark")
+                                .font(.title3)
+                                .foregroundStyle(known ? .mint : .secondary)
+                                .frame(width: 30)
+                            Text(known ? e.name : "Espèce inconnue")
+                                .font(.headline)
+                                .foregroundStyle(known ? .white : .secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        Text(e.hint).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
+                    .background(Color.white.opacity(known ? 0.1 : 0.04), in: RoundedRectangle(cornerRadius: 14))
+                }
+            }
+            Text("Approche-toi d'un animal pour l'ajouter au bestiaire. Les indices disent où chercher.")
+                .font(.footnote).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

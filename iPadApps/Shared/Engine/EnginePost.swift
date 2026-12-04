@@ -6,6 +6,9 @@ struct PostUniforms {
     var tint = float4(1, 1, 1, 0)               // rgb multiply, w fade to black
     var flash = float4(0, 0, 0, 0)
     var misc = float4(0, 0.012, 1.04, 0)        // time, grain, contrast, underwater
+    var rays = float4(0.5, 0.5, 0, 1)           // light uv, shafts strength, aspect
+    var rayColor = float4(1, 0.9, 0.7, 0)       // light colour, lens flare strength
+    var grade = float4(0.3, 0.35, 0, 0.5)       // vibrance, sharpen, chromatic aberration, split toning
 
     var exposure: Float { get { params.x } set { params.x = newValue } }
     var bloomStrength: Float { get { params.y } set { params.y = newValue } }
@@ -26,6 +29,11 @@ final class PostProcessor {
     private(set) var hdr: MTLTexture?
     private var down: [MTLTexture] = []
     private var up: [MTLTexture] = []
+    private var rayA: MTLTexture?
+    private var rayB: MTLTexture?
+    /// Resolved scene depth (sample 0), used to find the sky for light shafts.
+    private(set) var depth: MTLTexture?
+    let supportsDepthResolve: Bool
     private let composite: MTLRenderPipelineState
     var bloomThreshold: Float = 1.1
     var bloomKnee: Float = 0.6
@@ -33,6 +41,7 @@ final class PostProcessor {
     init(gpu: GPU, outputFormat: MTLPixelFormat) {
         self.gpu = gpu
         composite = gpu.renderPipeline("Composite", vertex: "postVertex", fragment: "compositeFragment", colors: [outputFormat])
+        supportsDepthResolve = gpu.device.supportsFamily(.apple3)
     }
 
     func resize(width w: Int, height h: Int) {
@@ -42,6 +51,10 @@ final class PostProcessor {
         msaaColor = gpu.texture(Self.colorFormat, w, h, usage: .renderTarget, storage: gpu.transientStorage, samples: Self.sampleCount, label: "MSAA color")
         msaaDepth = gpu.texture(Self.depthFormat, w, h, usage: .renderTarget, storage: gpu.transientStorage, samples: Self.sampleCount, label: "MSAA depth")
         hdr = gpu.texture(Self.colorFormat, w, h, usage: [.renderTarget, .shaderRead], label: "HDR")
+        depth = supportsDepthResolve
+            ? gpu.texture(Self.depthFormat, w, h, usage: [.renderTarget, .shaderRead], label: "Resolved depth") : nil
+        rayA = gpu.texture(Self.colorFormat, max(w / 4, 1), max(h / 4, 1), usage: [.shaderRead, .shaderWrite], label: "Rays A")
+        rayB = gpu.texture(Self.colorFormat, max(w / 4, 1), max(h / 4, 1), usage: [.shaderRead, .shaderWrite], label: "Rays B")
         down = []
         up = []
         var lw = w / 2, lh = h / 2
@@ -63,8 +76,14 @@ final class PostProcessor {
         pass.colorAttachments[0].clearColor = MTLClearColor(red: Double(clearColor.x), green: Double(clearColor.y), blue: Double(clearColor.z), alpha: 1)
         pass.depthAttachment.texture = msaaDepth
         pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.storeAction = .dontCare
         pass.depthAttachment.clearDepth = 0
+        if let depth {
+            pass.depthAttachment.resolveTexture = depth
+            pass.depthAttachment.depthResolveFilter = .sample0
+            pass.depthAttachment.storeAction = .multisampleResolve
+        } else {
+            pass.depthAttachment.storeAction = .dontCare
+        }
         return pass
     }
 
@@ -91,6 +110,27 @@ final class PostProcessor {
                 gpu.dispatch2D(enc, gpu.compute("bloomUpsample"), up[i].width, up[i].height)
                 lower = up[i]
             }
+            if uniforms.rays.z > 0 || uniforms.rayColor.w > 0, let rayA, let rayB {
+                var u = uniforms
+                var opts = float4(depth != nil ? 1 : 0, 0, 0, 0)
+                enc.setTexture(hdr, index: 0)
+                enc.setTexture(depth, index: 1)
+                enc.setTexture(rayA, index: 2)
+                enc.setBytes(&u, length: MemoryLayout<PostUniforms>.stride, index: 0)
+                enc.setBytes(&opts, length: MemoryLayout<float4>.stride, index: 1)
+                gpu.dispatch2D(enc, gpu.compute("godRayMask"), rayA.width, rayA.height)
+                // Fine pass (gaps between coarse taps), then coarse pass with decay.
+                var fine = float4(0.92 / 576, 1, 0, 0)
+                enc.setTexture(rayA, index: 0)
+                enc.setTexture(rayB, index: 1)
+                enc.setBytes(&fine, length: MemoryLayout<float4>.stride, index: 1)
+                gpu.dispatch2D(enc, gpu.compute("godRayBlur"), rayB.width, rayB.height)
+                var coarse = float4(0.92 / 24, 0.955, 0, 0)
+                enc.setTexture(rayB, index: 0)
+                enc.setTexture(rayA, index: 1)
+                enc.setBytes(&coarse, length: MemoryLayout<float4>.stride, index: 1)
+                gpu.dispatch2D(enc, gpu.compute("godRayBlur"), rayA.width, rayA.height)
+            }
             enc.endEncoding()
         }
         let pass = MTLRenderPassDescriptor()
@@ -103,6 +143,7 @@ final class PostProcessor {
             enc.setRenderPipelineState(composite)
             enc.setFragmentTexture(hdr, index: 0)
             enc.setFragmentTexture(up[0], index: 1)
+            enc.setFragmentTexture(rayA, index: 2)
             enc.setFragmentBytes(&u, length: MemoryLayout<PostUniforms>.stride, index: 0)
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             enc.endEncoding()

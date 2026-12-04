@@ -316,8 +316,17 @@ final class OrbitCamera {
     var targetDistance: Float = 6
     private var smoothedTarget = float3.zero
     private var initialized = false
+    var autoRecenter = true
+    private var idle: Float = 0
 
-    func update(dt: Float, look: float2, zoom: Float, target: float3, mode: MoveMode, world: WorldData, camera: inout Camera) {
+    func update(dt: Float, look: float2, zoom: Float, target: float3, mode: MoveMode, world: WorldData, camera: inout Camera,
+                follow: Float? = nil) {
+        if autoRecenter, let follow, look == .zero {
+            idle += dt
+            if idle > 2.5 { yaw += angleDelta(yaw, follow) * damp(0.7, dt) }
+        } else {
+            idle = 0
+        }
         yaw -= look.x * 0.0055
         pitch = clampf(pitch - look.y * 0.0045, -1.25, 0.9)
         targetDistance = clampf(targetDistance * (1 - zoom * 0.9), 2.5, 22)

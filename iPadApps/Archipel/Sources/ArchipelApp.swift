@@ -14,12 +14,12 @@ struct ArchipelApp: App {
 
 struct RootView: View {
     @State private var game = ArchipelGame()
-    @AppStorage("quality") private var quality = 1
+    @ObservedObject private var settings = SettingsStore.shared
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ZStack {
-            GameView(game: game, quality: quality)
+            GameView(game: game, renderScale: settings.value.renderScale, fps: settings.value.fps)
                 .ignoresSafeArea()
             GameHUD(game: game, hud: game.hud)
         }
@@ -34,7 +34,6 @@ struct RootView: View {
                 if game.hud.overlay == .none && !ShotMode.isActive { game.hud.overlay = .pause }
             }
         }
-        .onChange(of: quality) { _, q in game.applyQuality(q) }
     }
 
     private func configureInput() {
@@ -60,7 +59,8 @@ struct RootView: View {
 /// Metal view driving the game loop.
 struct GameView: UIViewRepresentable {
     let game: ArchipelGame
-    let quality: Int
+    let renderScale: Double
+    let fps: Int
 
     final class Coordinator: NSObject, MTKViewDelegate {
         let game: ArchipelGame
@@ -76,42 +76,19 @@ struct GameView: UIViewRepresentable {
         view.colorPixelFormat = .bgra8Unorm_srgb
         view.depthStencilPixelFormat = .invalid
         view.framebufferOnly = true
-        view.preferredFramesPerSecond = 60
+        view.preferredFramesPerSecond = fps
         view.isUserInteractionEnabled = false
         view.delegate = context.coordinator
         view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
-        view.contentScaleFactor = Self.scale(for: quality)
+        view.contentScaleFactor = scale
         return view
     }
 
     func updateUIView(_ view: MTKView, context: Context) {
-        let s = Self.scale(for: quality)
-        if abs(view.contentScaleFactor - s) > 0.01 { view.contentScaleFactor = s }
+        if abs(view.contentScaleFactor - scale) > 0.01 { view.contentScaleFactor = scale }
+        if view.preferredFramesPerSecond != fps { view.preferredFramesPerSecond = fps }
     }
 
-    static func scale(for quality: Int) -> CGFloat {
-        switch quality {
-        case 0: return 1.2
-        case 2: return 2.0
-        default: return 1.6
-        }
-    }
-}
-
-extension ArchipelGame {
-    func applyQuality(_ q: Int) {
-        guard let r = renderer else { return }
-        switch q {
-        case 0:
-            r.grass.bladesPerSide = 120
-            r.props.distanceScale = 0.7
-            r.shadowsEnabled = true
-        case 2:
-            r.grass.bladesPerSide = 220
-            r.props.distanceScale = 1.25
-        default:
-            r.grass.bladesPerSide = 190
-            r.props.distanceScale = 1
-        }
-    }
+    /// Native iPad scale is 2; the render scale setting lowers it for speed.
+    private var scale: CGFloat { CGFloat(2.0 * min(max(renderScale, 0.5), 1.0)) }
 }

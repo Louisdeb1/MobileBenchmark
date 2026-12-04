@@ -25,7 +25,7 @@ struct DialogLine: Identifiable, Equatable {
 }
 
 enum Overlay: Equatable {
-    case none, map, journal, pause, title
+    case none, map, journal, pause, title, settings
 }
 
 /// State shown by the SwiftUI interface, refreshed ~12 times per second.
@@ -51,6 +51,8 @@ final class HUDState: ObservableObject {
     @Published var hasSave = false
     @Published var hideHUD = false
     @Published var mapVersion = 0
+    @Published var settingsReturn: Overlay = .pause
+    @Published var fps = 0
 }
 
 /// Ties together the world, the player, the content and the interface.
@@ -69,6 +71,8 @@ final class ArchipelGame {
     private var playerRig: CharacterRig?
     private var wildlife: Wildlife?
     private var villagers: Villagers?
+    private(set) var fauna: FaunaSystem?
+    private var sightTimer: Float = 0
     private(set) var save = SaveData()
     private(set) var fog = FogOfWar()
 
@@ -101,7 +105,13 @@ final class ArchipelGame {
     private var interaction: Interaction?
     private var footSurface = 0
     var lookSensitivity: Float = 1
+    var faunaDensity: Float = 1
     var invertY = false
+    var invertX = false
+    var infiniteStamina = false
+    var fieldOfView: Float = 1.08
+    private var fpsFrames = 0
+    private var fpsTime: CFTimeInterval = 0
 
     enum Interaction {
         case lighthouse(Int), shrine(Int), chest(Int), npc(Int), boardBoat(Int), leaveBoat
@@ -169,7 +179,30 @@ final class ArchipelGame {
             self?.renderer?.particles.burst(at: p, count: 14, color: float3(0.8, 0.9, 1.0), speed: 3, size: 0.12, life: 0.8,
                                             gravity: 9, additive: false)
         }
-        villagers = Villagers(gpu: gpu, batch: r.objects, villages: landmarks.villages, world: world)
+        villagers = Villagers(gpu: gpu, batch: r.objects, villages: landmarks.villages, world: world,
+                              lighthouses: landmarks.lighthouses, shrines: landmarks.shrines, ruins: landmarks.ruins)
+        let fauna = FaunaSystem(gpu: gpu, batch: r.objects)
+        for v in landmarks.villages {
+            fauna.populateVillage(center: v.center, seaDirection: v.seaDirection, world: world, seed: UInt64(v.id * 977 + 13))
+        }
+        fauna.onCall = { [weak self] call, p in
+            guard let self, let cam = self.renderer?.camera.position else { return }
+            let d = simd_distance(cam, p)
+            let reach: Float = call == .whale ? 450 : (call == .howl ? 260 : 90)
+            let v = max(0, 1 - d / reach)
+            if v > 0.02 { self.sound.animal(call, volume: v * v) }
+        }
+        fauna.onSighted = { [weak self] id in self?.discoverSpecies(id) }
+        fauna.onSplash = { [weak self] p, size in
+            self?.renderer?.particles.burst(at: p, count: Int(18 * size) + 6, color: float3(0.85, 0.92, 1.0), speed: 2.5 + size * 2,
+                                            size: 0.1 + size * 0.08, life: 0.9, gravity: 9, additive: false)
+            if size > 1.5 { self?.sound.splash() }
+        }
+        fauna.onSpout = { [weak self] p in
+            self?.renderer?.particles.burst(at: p, count: 60, color: float3(0.9, 0.95, 1.0), speed: 5, size: 0.35, life: 2.2,
+                                            gravity: 2.5, additive: false)
+        }
+        self.fauna = fauna
         boats = landmarks.villages.compactMap { v -> (position: float3, yaw: Float)? in
             guard let spot = v.boatSpot else { return nil }
             return (position: spot, yaw: atan2(-v.seaDirection.x, -v.seaDirection.y) + .pi / 2)
@@ -191,7 +224,9 @@ final class ArchipelGame {
             hud.overlay = .title
         }
         hud.loaded = true
-        syncSettings()
+        let settings = SettingsStore.shared
+        settings.onChange = { [weak self] s in self?.apply(settings: s) }
+        apply(settings: settings.value)
         sound.start()
         lastTime = CACurrentMediaTime()
     }
@@ -237,6 +272,15 @@ final class ArchipelGame {
             showToast(Toast(title: "Bienvenue dans l'archipel", subtitle: "Rallume les sept phares éteints", symbol: "light.beacon.max"))
             queueTutorial()
         }
+    }
+
+    /// Deletes the save file and returns to the title screen with a fresh world state.
+    func eraseSave() {
+        try? FileManager.default.removeItem(at: SaveData.url)
+        startNewGame(resetSave: false)
+        save.started = false
+        hud.hasSave = false
+        hud.overlay = .title
     }
 
     func newGame() {
@@ -316,11 +360,33 @@ final class ArchipelGame {
 
         // World simulation.
         wildlife?.update(dt: simDt, player: player.position, world: world, time: r.time, night: r.skyState.night, rain: r.env.rain)
-        villagers?.update(dt: simDt, player: player.position, villages: landmarks.villages, world: world, props: r.props)
+        villagers?.update(dt: simDt, player: player.position, villages: landmarks.villages, world: world, props: r.props,
+                          timeOfDay: r.env.timeOfDay, rain: r.env.rain)
+        fauna?.density = faunaDensity
+        fauna?.update(dt: simDt, player: player.position, playerRunning: player.speedXZ > 6, camera: r.camera.position,
+                      cameraForward: r.camera.forward, world: world, time: r.time, timeOfDay: r.env.timeOfDay, night: r.skyState.night)
+        sightTimer -= simDt
+        if sightTimer <= 0, let wildlife {
+            sightTimer = 1
+            for id in wildlife.sightings(near: player.position) { discoverSpecies(id) }
+            if r.env.fireflies > 0 && r.skyState.night > 0.5 && r.env.rain < 0.3 { discoverSpecies("firefly") }
+        }
         for i in chestOpen.indices where save.chests.contains(i) { chestOpen[i] = min(1, chestOpen[i] + simDt * 1.5) }
         for i in lightAnim.indices where save.lit.contains(i) { lightAnim[i] = min(1, lightAnim[i] + simDt * 0.5) }
         emitAmbientParticles(r: r, landmarks: landmarks, dt: simDt)
 
+        if infiniteStamina, let p = self.player {
+            p.stamina = p.maxStamina
+            p.exhausted = false
+        }
+        orbit.autoRecenter = SettingsStore.shared.value.autoCamera
+        r.camera.fovY = fieldOfView
+        fpsFrames += 1
+        if now - fpsTime > 1 {
+            hud.fps = Int(Double(fpsFrames) / (now - fpsTime))
+            fpsFrames = 0
+            fpsTime = now
+        }
         r.update(dt: paused ? 0.0001 : dt)
         buildObjects(r: r, landmarks: landmarks, player: player, world: world)
         r.render(in: view)
@@ -361,6 +427,7 @@ final class ArchipelGame {
     private func updatePlayer(dt: Float, frame f: InputState.Frame, r: WorldRenderer, world: WorldData, landmarks: Landmarks, player: PlayerController) {
         var look = f.look * lookSensitivity
         if invertY { look.y = -look.y }
+        if invertX { look.x = -look.x }
         // Camera-relative movement.
         let cam = r.camera
         let fwd = cam.flatForward, right = cam.right
@@ -396,7 +463,9 @@ final class ArchipelGame {
             }
         }
         var c = r.camera
-        orbit.update(dt: dt, look: look, zoom: f.zoom, target: player.position, mode: player.mode, world: world, camera: &c)
+        let moving = player.speedXZ > 1 && player.mode != .climb
+        orbit.update(dt: dt, look: look, zoom: f.zoom, target: player.position, mode: player.mode, world: world, camera: &c,
+                     follow: moving ? player.yaw : nil)
         r.camera = c
         r.playerPosition = player.position
 
@@ -552,7 +621,9 @@ final class ArchipelGame {
         case .lighthouse: return "Rallumer le phare"
         case .shrine: return "Éveiller le sanctuaire"
         case .chest: return "Ouvrir le coffre"
-        case .npc(let i): return villagers?.npcs[i].elder == true ? "Parler à l'ancien" : "Parler"
+        case .npc(let i):
+            guard let n = villagers?.npcs[i] else { return "Parler" }
+            return "Parler à \(n.name)"
         case .boardBoat: return "Embarquer"
         case .leaveBoat: return "Débarquer"
         }
@@ -607,9 +678,9 @@ final class ArchipelGame {
                     .min { simd_distance($0.position.xz, village.center.xz) < simd_distance($1.position.xz, village.center.xz) }
                 text = Lore.elderLine(lighthouse: unlit?.name, direction: unlit.map { Lore.direction(from: village.center.xz, to: $0.position.xz) })
             } else {
-                text = Lore.villagerLines[npc.line]
+                text = v.line(of: npc)
             }
-            hud.dialog = DialogLine(speaker: npc.elder ? "Ancien de \(village.name)" : "Habitant de \(village.name)", text: text)
+            hud.dialog = DialogLine(speaker: v.speaker(of: npc, villageName: village.name), text: text)
             dialogTimer = 6
             sound.click()
         case .boardBoat(let b):
@@ -800,7 +871,8 @@ final class ArchipelGame {
             batch.add(mSails, m)
         }
         wildlife?.draw(batch, frustum: frustum, camera: cam)
-        villagers?.draw(batch, frustum: frustum, camera: cam, time: t)
+        villagers?.draw(batch, frustum: frustum, camera: cam, time: t, night: r.skyState.night)
+        fauna?.draw(batch, frustum: frustum, camera: cam, time: t)
     }
 
     private var emberTimer: Float = 0
@@ -923,6 +995,18 @@ final class ArchipelGame {
     }
 
     // MARK: Save
+
+    /// Records a species in the bestiary the first time it is seen.
+    func discoverSpecies(_ id: String) {
+        guard !ShotMode.isActive, hud.overlay != .title, save.started else { return }
+        var list = save.bestiary ?? []
+        guard !list.contains(id), Bestiary.entries.contains(where: { $0.id == id }) else { return }
+        list.append(id)
+        save.bestiary = list
+        showToast(Toast(title: "Nouvelle espèce observée", subtitle: "\(Bestiary.name(id)) · \(list.count)/\(Bestiary.entries.count)",
+                        symbol: "pawprint.fill"))
+        sound.click()
+    }
 
     func storeSave() {
         guard let player, let renderer, !ShotMode.isActive else { return }
