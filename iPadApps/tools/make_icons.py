@@ -143,6 +143,70 @@ def cap():
     return big.convert("RGB").resize((SIZE, SIZE), Image.LANCZOS)
 
 
+def archipel():
+    S = SIZE * SS
+    # Dusk sky to sea.
+    sky = gradient((255, 170, 110), (60, 60, 140), angle_deg=270, size=S)
+    big = sky.convert("RGBA")
+    d = ImageDraw.Draw(big)
+    horizon = S * 0.62
+    # Sea.
+    for k in range(int(horizon), S):
+        t = (k - horizon) / (S - horizon)
+        c = (int(30 + 20 * (1 - t)), int(90 + 40 * (1 - t)), int(140 + 30 * (1 - t)), 255)
+        d.line([(0, k), (S, k)], fill=c)
+    # Sun glow on the horizon.
+    glow = Image.new("RGBA", (S, S), (255, 214, 140, 0))
+    gd = ImageDraw.Draw(glow)
+    r = S * 0.16
+    gd.ellipse([S * 0.28 - r, horizon - r, S * 0.28 + r, horizon + r], fill=(255, 214, 140, 200))
+    glow = glow.filter(ImageFilter.GaussianBlur(S * 0.04))
+    big = Image.alpha_composite(big, glow)
+    d = ImageDraw.Draw(big)
+    # Far islands.
+    d.polygon([(S * 0.0, horizon), (S * 0.12, horizon - S * 0.05), (S * 0.26, horizon - S * 0.02), (S * 0.34, horizon)], fill=(70, 70, 120, 255))
+    d.polygon([(S * 0.55, horizon), (S * 0.7, horizon - S * 0.09), (S * 0.86, horizon - S * 0.04), (S * 1.0, horizon - S * 0.06), (S, horizon)], fill=(60, 64, 112, 255))
+    # Headland with lighthouse.
+    d.polygon([(S * 0.38, S), (S * 0.5, S * 0.72), (S * 0.66, S * 0.66), (S * 0.86, S * 0.7), (S, S * 0.78), (S, S)], fill=(38, 52, 58, 255))
+    d.polygon([(S * 0.5, S * 0.72), (S * 0.66, S * 0.66), (S * 0.86, S * 0.7), (S * 0.86, S * 0.73), (S * 0.5, S * 0.75)], fill=(70, 110, 70, 255))
+    lx = S * 0.70
+    base_y = S * 0.675
+    top_y = S * 0.30
+    w0, w1 = S * 0.055, S * 0.035
+    bands = 5
+    for b in range(bands):
+        y0 = base_y - (base_y - top_y) * b / bands
+        y1 = base_y - (base_y - top_y) * (b + 1) / bands
+        wa = w0 + (w1 - w0) * b / bands
+        wb = w0 + (w1 - w0) * (b + 1) / bands
+        col = (245, 240, 232, 255) if b % 2 == 0 else (200, 60, 50, 255)
+        d.polygon([(lx - wa, y0), (lx + wa, y0), (lx + wb, y1), (lx - wb, y1)], fill=col)
+    # Lantern and roof.
+    d.rectangle([lx - w1 * 1.3, top_y - S * 0.012, lx + w1 * 1.3, top_y], fill=(40, 40, 45, 255))
+    d.rectangle([lx - w1 * 0.8, top_y - S * 0.06, lx + w1 * 0.8, top_y - S * 0.012], fill=(255, 226, 150, 255))
+    d.polygon([(lx - w1 * 1.1, top_y - S * 0.06), (lx + w1 * 1.1, top_y - S * 0.06), (lx, top_y - S * 0.1)], fill=(200, 60, 50, 255))
+    # Beams.
+    beam = Image.new("RGBA", (S, S), (255, 236, 170, 0))
+    bd = ImageDraw.Draw(beam)
+    cy = top_y - S * 0.036
+    bd.polygon([(lx, cy), (0, cy - S * 0.2), (0, cy + S * 0.02)], fill=(255, 236, 170, 120))
+    bd.polygon([(lx, cy), (S, cy - S * 0.05), (S, cy + S * 0.08)], fill=(255, 236, 170, 80))
+    beam = beam.filter(ImageFilter.GaussianBlur(S * 0.01))
+    big = Image.alpha_composite(big, beam)
+    halo = Image.new("RGBA", (S, S), (255, 240, 190, 0))
+    hd = ImageDraw.Draw(halo)
+    r = S * 0.05
+    hd.ellipse([lx - r, cy - r, lx + r, cy + r], fill=(255, 240, 190, 220))
+    halo = halo.filter(ImageFilter.GaussianBlur(S * 0.02))
+    big = Image.alpha_composite(big, halo)
+    # Glider in the sky.
+    d = ImageDraw.Draw(big)
+    gx, gy = S * 0.3, S * 0.25
+    d.polygon([(gx, gy), (gx - S * 0.11, gy + S * 0.05), (gx - S * 0.02, gy + S * 0.035)], fill=(240, 236, 220, 255))
+    d.polygon([(gx, gy), (gx + S * 0.11, gy + S * 0.05), (gx + S * 0.02, gy + S * 0.035)], fill=(220, 214, 196, 255))
+    return big.convert("RGB").resize((SIZE, SIZE), Image.LANCZOS)
+
+
 def write_icon(app, image):
     catalog = ROOT / app / "Resources" / "Assets.xcassets"
     iconset = catalog / "AppIcon.appiconset"
@@ -157,8 +221,16 @@ def write_icon(app, image):
     print("wrote", iconset / "icon.png")
 
 
+ICONS = {
+    "Particules": particules,
+    "ShaderLab": shaderlab,
+    "Revise": revise,
+    "Cap": cap,
+    "Archipel": archipel,
+}
+
 if __name__ == "__main__":
-    write_icon("Particules", particules())
-    write_icon("ShaderLab", shaderlab())
-    write_icon("Revise", revise())
-    write_icon("Cap", cap())
+    import sys
+    wanted = sys.argv[1:] or list(ICONS)
+    for name in wanted:
+        write_icon(name, ICONS[name]())

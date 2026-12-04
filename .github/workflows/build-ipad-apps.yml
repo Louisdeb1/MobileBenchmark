@@ -63,11 +63,18 @@ jobs:
             for w in "${wanted[@]}"; do w="${w// /}"; [ -f "iPadApps/$w/project.yml" ] && selected+=("$w"); done
           elif [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             changed="$(git diff --name-only "$BEFORE" "$AFTER")"
-            if echo "$changed" | grep -qE '^(\.github/workflows/build-ipad-apps\.yml|iPadApps/tools/)'; then
+            if echo "$changed" | grep -qE '^(\.github/workflows/build-ipad-apps\.yml|iPadApps/tools/build_app\.sh)'; then
               selected=("${all[@]}")
             else
+              shared=0
+              if echo "$changed" | grep -q '^iPadApps/Shared/'; then shared=1; fi
               for a in "${all[@]}"; do
-                if echo "$changed" | grep -q "^iPadApps/$a/"; then selected+=("$a"); fi
+                if echo "$changed" | grep -q "^iPadApps/$a/"; then
+                  selected+=("$a")
+                elif [ "$shared" = 1 ] && grep -q '\.\./Shared' "iPadApps/$a/project.yml"; then
+                  # Games built on the shared 3D engine.
+                  selected+=("$a")
+                fi
               done
             fi
           else
