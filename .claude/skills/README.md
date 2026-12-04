@@ -17,5 +17,6 @@ Ces skills viennent de leurs dépôts publics et sont figés dans ce dépôt : C
 | `video-use` | Monte tes rushes en discutant (ffmpeg ; clé ElevenLabs pour la transcription) | browser-use/video-use (MIT) |
 | `content-strategy` | Plan de contenu, piliers, calendrier éditorial | coreyhaines31/marketingskills (MIT) |
 | `pricing` | Prix, paliers, page tarifs | coreyhaines31/marketingskills (MIT) |
+| `swiftui-pro` | Relecture SwiftUI : API modernes, accessibilité, performances (trouvé avec `find-skills`) | twostraws/swiftui-agent-skill (MIT) |
 
 Les dossiers de tests (`evals/`, `tests/`, `.github/`) et les consignes propres aux dépôts d'origine (`CLAUDE.md`, `AGENTS.md`) n'ont pas été copiés.

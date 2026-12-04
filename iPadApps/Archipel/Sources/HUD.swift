@@ -214,6 +214,8 @@ struct PlayHUD: View {
             } else {
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture(count: 2) { hud.hideHUD = false }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel("Afficher l'interface")
                 LookPad(input: game.input).ignoresSafeArea()
             }
 
@@ -287,6 +289,11 @@ struct Compass: View {
     var markers: [CompassMarker]
     private let width: CGFloat = 520
 
+    /// Distance in kilometres with the player's decimal separator ("1,5 km" in French).
+    static func kilometres(_ metres: Float) -> String {
+        Double(metres / 1000).formatted(.number.precision(.fractionLength(1))) + " km"
+    }
+
     var body: some View {
         ZStack {
             Capsule().fill(.black.opacity(0.28)).frame(width: width, height: 44)
@@ -306,7 +313,7 @@ struct Compass: View {
                     if major {
                         let names = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"]
                         let label = Text(names[k / 9]).font(.system(size: 13, weight: k == 0 ? .heavy : .semibold))
-                            .foregroundColor(k == 0 ? .red : .white)
+                            .foregroundStyle(k == 0 ? Color.red : Color.white)
                         ctx.draw(label, at: CGPoint(x: x, y: 12))
                     }
                 }
@@ -319,7 +326,7 @@ struct Compass: View {
                         .foregroundStyle(m.color)
                         .shadow(color: .black.opacity(0.6), radius: 2)
                     if m.distance < 3000 {
-                        Text(m.distance < 1000 ? "\(Int(m.distance)) m" : String(format: "%.1f km", m.distance / 1000))
+                        Text(m.distance < 1000 ? "\(Int(m.distance)) m" : Self.kilometres(m.distance))
                             .font(.system(size: 9, weight: .semibold).monospacedDigit())
                             .foregroundStyle(.white.opacity(0.85))
                     }
@@ -522,12 +529,13 @@ struct JournalView: View {
                 HStack {
                     Text("Journal d'exploration").font(.system(size: 34, weight: .light, design: .serif))
                     Spacer()
-                    Button { hud.overlay = .none } label: {
-                        Image(systemName: "xmark").font(.title2.weight(.semibold)).frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
+                    Button("Fermer le journal", systemImage: "xmark") { hud.overlay = .none }
+                        .labelStyle(.iconOnly)
+                        .font(.title2.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .buttonStyle(.plain)
                 }
-                Picker("", selection: $tab) {
+                Picker("Rubrique du journal", selection: $tab) {
                     Text("Objectifs").tag(0)
                     Text("Carnet").tag(1)
                     Text("Bestiaire").tag(4)
@@ -608,6 +616,7 @@ struct JournalView: View {
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
+                    .accessibilityElement(children: .combine)
                     .background(Color.white.opacity(known ? 0.1 : 0.04), in: RoundedRectangle(cornerRadius: 14))
                 }
             }
@@ -672,7 +681,9 @@ struct JournalView: View {
         }
     }
 
-    private func km(_ m: Float) -> String { m < 1000 ? "\(Int(m)) m" : String(format: "%.1f km", m / 1000) }
+    private func km(_ m: Float) -> String {
+        m < 1000 ? "\(Int(m)) m" : Double(m / 1000).formatted(.number.precision(.fractionLength(1))) + " km"
+    }
 
     private func row(_ symbol: String, _ title: String, _ value: String, _ color: Color) -> some View {
         HStack {

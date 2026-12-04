@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Every player preference (persisted as JSON in UserDefaults).
@@ -164,7 +165,7 @@ struct SettingsView: View {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Paramètres")
-                        .font(.system(size: 38, weight: .light, design: .serif))
+                        .font(.system(.largeTitle, design: .serif, weight: .light))
                         .padding(.bottom, 14)
                     ForEach(tabs.indices, id: \.self) { i in
                         Button {
@@ -304,7 +305,7 @@ struct SettingsView: View {
                     HStack {
                         Text("Luminosité")
                         Spacer()
-                        Text(String(format: "%+.1f IL", store.value.exposure)).monospacedDigit().foregroundStyle(.secondary)
+                        Text("\(store.value.exposure > 0.05 ? "+" : "")\(store.value.exposure.formatted(.number.precision(.fractionLength(1)))) IL").monospacedDigit().foregroundStyle(.secondary)
                     }
                     Slider(value: $store.value.exposure, in: -1.5...1.5)
                 }
@@ -317,7 +318,7 @@ struct SettingsView: View {
             HStack {
                 Text(title)
                 Spacer()
-                Text(String(format: "%.2f", value.wrappedValue)).monospacedDigit().foregroundStyle(.secondary)
+                Text(value.wrappedValue.formatted(.number.precision(.fractionLength(2)))).monospacedDigit().foregroundStyle(.secondary)
             }
             Slider(value: Binding(get: { value.wrappedValue }, set: { v in
                 value.wrappedValue = v
@@ -343,7 +344,7 @@ struct SettingsView: View {
     private var controlsTab: some View {
         Group {
             Section("Caméra") {
-                slider("Sensibilité", $store.value.sensitivity, 0.3...2.5, format: { String(format: "×%.1f", $0) }, custom: false)
+                slider("Sensibilité", $store.value.sensitivity, 0.3...2.5, format: { "×" + $0.formatted(.number.precision(.fractionLength(1))) }, custom: false)
                 Toggle("Inverser l'axe horizontal", isOn: $store.value.invertX)
                 Toggle("Inverser l'axe vertical", isOn: $store.value.invertY)
                 Toggle("Recentrage automatique", isOn: $store.value.autoCamera)
