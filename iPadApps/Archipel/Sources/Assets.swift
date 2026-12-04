@@ -103,10 +103,10 @@ enum ArchipelAssets {
             b.addCylinder(base: .zero, height: 2.2, r0: 0.2, r1: 0.1, segments: 5, color: bark, caps: false)
             b.transform = .identity
         }
-        let blobs: [(float3, Float)] = detail == 2
-            ? [(float3(0, 6.4, 0), 2.9), (float3(1.9, 5.4, 0.6), 2.1), (float3(-1.8, 5.6, -0.4), 2.2),
-               (float3(0.3, 5.2, 1.9), 2.0), (float3(-0.4, 5.0, -1.9), 2.0), (float3(0.5, 7.6, -0.3), 1.8)]
-            : [(float3(0, 6.2, 0), 3.0), (float3(1.6, 5.2, 0.8), 2.2), (float3(-1.5, 5.3, -0.7), 2.2)]
+        let bigBlobs: [(float3, Float)] = [(float3(0, 6.4, 0), 2.9), (float3(1.9, 5.4, 0.6), 2.1), (float3(-1.8, 5.6, -0.4), 2.2),
+                                           (float3(0.3, 5.2, 1.9), 2.0), (float3(-0.4, 5.0, -1.9), 2.0), (float3(0.5, 7.6, -0.3), 1.8)]
+        let smallBlobs: [(float3, Float)] = [(float3(0, 6.2, 0), 3.0), (float3(1.6, 5.2, 0.8), 2.2), (float3(-1.5, 5.3, -0.7), 2.2)]
+        let blobs = detail == 2 ? bigBlobs : smallBlobs
         for (i, (c, r)) in blobs.enumerated() {
             let col = i % 2 == 0 ? leaf : mixColor(leaf, leafLight, 0.5)
             b.addIcosphere(center: c, radius: float3(r, r * 0.85, r), subdivisions: 1, color: col,
@@ -162,8 +162,9 @@ enum ArchipelAssets {
                           segments: 5, color: i % 2 == 1 ? mixColor(white, black, 0.3) : white, caps: false)
         }
         let canopyCol = rgb(0x8DB04A)
-        let blobs: [(float3, Float)] = detail == 0 ? [(float3(0, 7.5, 0), 2.2)]
-            : [(float3(0, 8.4, 0), 1.6), (float3(0.9, 7.0, 0.3), 1.5), (float3(-0.8, 6.4, -0.3), 1.5), (float3(0.2, 5.4, 0.6), 1.2)]
+        let lowBlobs: [(float3, Float)] = [(float3(0, 7.5, 0), 2.2)]
+        let highBlobs: [(float3, Float)] = [(float3(0, 8.4, 0), 1.6), (float3(0.9, 7.0, 0.3), 1.5), (float3(-0.8, 6.4, -0.3), 1.5), (float3(0.2, 5.4, 0.6), 1.2)]
+        let blobs = detail == 0 ? lowBlobs : highBlobs
         for (i, (c, r)) in blobs.enumerated() {
             b.addIcosphere(center: c, radius: float3(r * 0.9, r * 1.2, r * 0.9), subdivisions: detail == 0 ? 0 : 1, color: canopyCol,
                            jitter: 0.12, seed: UInt32(20 + i), colorVariation: 0.1, bottomDarken: 0.4)
