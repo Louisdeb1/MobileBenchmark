@@ -1,0 +1,117 @@
+name: iPad screenshots (simulator)
+
+# Runs Tracé and Prisme in an iPad simulator: screenshots of each, plus Tracé's level check
+# (every sheet's reference solution must win with three stars through the real game code).
+
+on:
+  push:
+    paths:
+      - "iPadApps/Trace/**"
+      - "iPadApps/Prisme/**"
+      - "iPadApps/Shared/**"
+      - "iPadApps/tools/simulator_shots.sh"
+      - ".github/workflows/ipad-screenshots.yml"
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: "Apps, space separated"
+        required: false
+        default: "Trace Prisme"
+      runner:
+        description: "macOS runner"
+        required: false
+        default: "macos-15-intel"
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-latest
+          - macos-26
+          - macos-15
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipad-shots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    name: Simulator ${{ inputs.apps || 'Trace Prisme' }}
+    runs-on: ${{ inputs.runner || vars.IPAD_MAC_RUNNER || 'macos-15-intel' }}
+    timeout-minutes: 75
+    env:
+      APPS: ${{ inputs.apps || 'Trace Prisme' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          set -euo pipefail
+          XC="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1 || true)"
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC/Contents/Developer"; fi
+          xcodebuild -version
+          printf 'kernel void probe() {}\n' > "$RUNNER_TEMP/probe.metal"
+          if ! xcrun -sdk iphonesimulator metal -c "$RUNNER_TEMP/probe.metal" -o "$RUNNER_TEMP/probe.air" 2>/dev/null; then
+            echo "Metal toolchain missing, downloading it"
+            xcodebuild -downloadComponent MetalToolchain || true
+          fi
+          command -v xcodegen || brew install xcodegen
+
+      - name: Boot an iPad simulator
+        run: |
+          set -euo pipefail
+          pick_runtime() {
+            xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable and (.version | startswith("26")))] | sort_by(.version) | last | .identifier // empty'
+          }
+          RUNTIME="$(pick_runtime)"
+          if [ -z "$RUNTIME" ]; then
+            echo "No iOS 26 simulator runtime, downloading one"
+            xcodebuild -downloadPlatform iOS
+            RUNTIME="$(pick_runtime)"
+          fi
+          echo "Runtime: $RUNTIME"
+          UDID="$(xcrun simctl list devices available -j | jq -r --arg rt "$RUNTIME" '[.devices[$rt][]? | select(.name | test("iPad Pro"))] | last | .udid // empty')"
+          if [ -z "$UDID" ]; then
+            TYPE="$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("iPad Pro"))] | last | .identifier')"
+            UDID="$(xcrun simctl create "iPad shots" "$TYPE" "$RUNTIME")"
+          fi
+          xcrun simctl list devices | grep "$UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+
+      - name: Screenshots and level check
+        run: |
+          set -uo pipefail
+          mkdir -p shots
+          failed=""
+          for app in $APPS; do
+            case "$app" in
+              Trace) bundle=com.louis.trace ;;
+              Prisme) bundle=com.louis.prisme ;;
+              *) echo "Unknown app $app"; continue ;;
+            esac
+            echo "::group::$app"
+            if ! iPadApps/tools/simulator_shots.sh "$app" "$bundle" "$UDID" shots 1 2 3; then
+              failed="$failed $app"
+            fi
+            echo "::endgroup::"
+          done
+          ls -lh shots
+          if [ -f shots/Trace-verify.txt ]; then
+            { echo '```'; cat shots/Trace-verify.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -n "$failed" ]; then
+            echo "::error::Failed:$failed"
+            exit 1
+          fi
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipad-screenshots
+          path: shots/
+          if-no-files-found: warn
+          retention-days: 14

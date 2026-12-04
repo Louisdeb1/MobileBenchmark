@@ -38,7 +38,7 @@ enum ShotMode {
 
     /// A U-shaped stroke that solves "Remonter".
     static var stroke: [Vec] {
-        let p0 = pt(15, 21), p1 = pt(25, 90), p2 = pt(100, 90), p3 = pt(117, 47)
+        let p0 = pt(16, 21), p1 = pt(35, 75), p2 = pt(90, 80), p3 = pt(117, 48)
         return (0...120).map { i in
             let t = Double(i) / 120, u = 1 - t
             let a: Vec = p0 * (u * u * u) + p1 * (3 * u * u * t)

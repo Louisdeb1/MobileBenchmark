@@ -33,7 +33,9 @@ struct RootView: View {
         .onAppear {
             audio.enabled = progress.sound
             audio.start()
-            if ShotMode.isActive {
+            if TraceVerify.isActive {
+                TraceVerify.run(audio: audio, progress: progress)
+            } else if ShotMode.isActive {
                 ShotMode.reset()
                 playing = ShotMode.sheet
                 if ShotMode.sheet == nil { ShotMode.markReady(after: 1.5) }
