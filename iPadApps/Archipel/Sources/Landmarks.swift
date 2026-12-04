@@ -38,23 +38,6 @@ struct Shard {
     let position: float3
 }
 
-/// Flat surfaces the player can stand on (docks).
-struct Platform {
-    var center: float3
-    var halfX: Float
-    var halfZ: Float
-    var yaw: Float
-    var top: Float
-
-    func contains(_ p: float3, margin: Float = 0) -> Bool {
-        let rel = p.xz - center.xz
-        let c = cos(yaw), s = sin(yaw)
-        let lx = c * rel.x - s * rel.y
-        let lz = s * rel.x + c * rel.y
-        return abs(lx) <= halfX + margin && abs(lz) <= halfZ + margin
-    }
-}
-
 /// Everything placed by hand-written rules on top of the generated terrain.
 final class Landmarks {
     private(set) var villages: [Village] = []

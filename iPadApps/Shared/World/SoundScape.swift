@@ -230,6 +230,56 @@ final class SoundScape {
         chime()
     }
 
+    // MARK: Survival effects
+
+    /// Axe on wood: a dull knock with a woody resonance.
+    func chop() {
+        enqueue([Voice(freq: 140, sweep: -60, amp: 0.12, decay: 0.09, duration: 0.25, harmonic: 0.7)],
+                [NoiseBurst(amp: 0.16, decay: 0.05, duration: 0.2, cutoff: 0.22)])
+    }
+
+    /// Pick on stone: a bright metallic tick.
+    func mine() {
+        enqueue([Voice(freq: 1250, sweep: -300, amp: 0.07, decay: 0.07, duration: 0.2, harmonic: 0.5, h3: 0.3)],
+                [NoiseBurst(amp: 0.14, decay: 0.03, duration: 0.12, cutoff: 0.6)])
+    }
+
+    /// Picking up something soft (fibres, berries).
+    func gather() {
+        enqueue([], [NoiseBurst(amp: 0.09, decay: 0.08, duration: 0.2, cutoff: 0.12)])
+    }
+
+    /// Weapon striking an animal.
+    func strike() {
+        enqueue([Voice(freq: 90, sweep: -40, amp: 0.14, decay: 0.1, duration: 0.25, harmonic: 0.3)],
+                [NoiseBurst(amp: 0.12, decay: 0.06, duration: 0.15, cutoff: 0.3)])
+    }
+
+    /// The player is hurt.
+    func hurt() {
+        enqueue([Voice(freq: 220, sweep: -120, amp: 0.1, decay: 0.2, duration: 0.4, harmonic: 0.4)],
+                [NoiseBurst(amp: 0.1, decay: 0.1, duration: 0.25, cutoff: 0.08)])
+    }
+
+    /// Crafting or placing a piece: two wooden knocks.
+    func build() {
+        enqueue([Voice(freq: 170, amp: 0.1, decay: 0.07, duration: 0.2, harmonic: 0.6),
+                 Voice(freq: 150, amp: 0.1, decay: 0.07, duration: 0.2, harmonic: 0.6, delay: 0.12)],
+                [NoiseBurst(amp: 0.08, decay: 0.04, duration: 0.12, cutoff: 0.25)])
+    }
+
+    /// Eating: soft crunches.
+    func eat() {
+        enqueue([], [NoiseBurst(amp: 0.07, decay: 0.05, duration: 0.12, cutoff: 0.18),
+                     NoiseBurst(amp: 0.06, decay: 0.05, duration: 0.12, cutoff: 0.18, delay: 0.18)])
+    }
+
+    /// Distant wolf howl.
+    func howl(volume: Float) {
+        enqueue([Voice(freq: 380, sweep: 90, amp: 0.06, attack: 0.4, decay: 1.4, duration: 2.6, harmonic: 0.15,
+                       vibratoRate: 5, vibratoDepth: 8)], gain: volume)
+    }
+
     // MARK: Audio thread
 
     private func noise() -> Float {
