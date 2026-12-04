@@ -33,6 +33,11 @@ struct RootView: View {
         .onAppear {
             audio.enabled = progress.sound
             audio.start()
+            if ShotMode.isActive {
+                ShotMode.reset()
+                playing = ShotMode.sheet
+                if ShotMode.sheet == nil { ShotMode.markReady(after: 1.5) }
+            }
         }
         .onChange(of: progress.sound) { _, on in audio.enabled = on }
         .onChange(of: phase) { _, newPhase in

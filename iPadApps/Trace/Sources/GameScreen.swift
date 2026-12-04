@@ -47,7 +47,16 @@ struct GameScreen: View {
         }
         .animation(.easeOut(duration: 0.25), value: game.phase)
         .animation(.easeOut(duration: 0.25), value: game.showHint)
-        .onAppear { game.startTicking() }
+        .onAppear {
+            game.startTicking()
+            if ShotMode.index == 2 {
+                game.loadStroke(ShotMode.stroke)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { game.release() }
+                ShotMode.markReady(after: 1.7)
+            } else if ShotMode.isActive {
+                ShotMode.markReady(after: 1.2)
+            }
+        }
         .onDisappear { game.stopTicking() }
     }
 }

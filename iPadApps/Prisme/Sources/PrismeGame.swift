@@ -36,6 +36,7 @@ final class PrismeGame {
         }
         arena.over = true
         arena.alive = false
+        ShotMode.reset()
     }
 
     // MARK: Flow
@@ -86,7 +87,8 @@ final class PrismeGame {
         if frameCount % 30 == 0 { applySettings() }
         countFPS(now)
 
-        let f = input.poll()
+        var f = input.poll()
+        if ShotMode.isActive { f.move = shotStep() }
         switch hud.overlay {
         case .playing:
             if input.consume("pause") {
@@ -124,6 +126,23 @@ final class PrismeGame {
         renderer.build(arena, dt: frameDt, showPlayer: hud.overlay != .title,
                        aimMarker: simd_length(arena.aim) > 0.1, shake: settings.shake)
         renderer.render(in: view)
+    }
+
+    /// CI screenshots: 1 title, 2 a busy arena, 3 the pause menu. Returns the autopilot's movement.
+    private func shotStep() -> float2 {
+        let index = ShotMode.index ?? 1
+        if frameCount == 2 && index >= 2 {
+            start(.classic)
+            arena.time = 110
+        }
+        if hud.overlay == .playing || hud.overlay == .paused {
+            arena.invulnerable = 1000
+            settings.autoAim = true
+        }
+        if index == 3 && frameCount == 300 { pause() }
+        if frameCount > (index == 1 ? 120 : 420) { ShotMode.markReady() }
+        let t = Float(frameCount) / 60
+        return float2(cos(t * 0.7), sin(t * 1.1)) * 0.8
     }
 
     private func applySettings() {

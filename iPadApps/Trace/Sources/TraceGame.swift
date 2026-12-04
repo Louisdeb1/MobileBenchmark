@@ -117,6 +117,14 @@ final class TraceGame: ObservableObject {
         current = []
     }
 
+    /// Puts a ready-made stroke on the sheet (used by the screenshot mode).
+    func loadStroke(_ line: [Vec]) {
+        guard phase == .drawing, line.count >= 2 else { return }
+        strokes.append(line)
+        inkUsed += polylineLength(line)
+        strokeCount = strokes.count
+    }
+
     func undo() {
         guard phase == .drawing, let last = strokes.popLast() else { return }
         inkUsed = max(0, inkUsed - polylineLength(last))
@@ -220,11 +228,11 @@ final class TraceGame: ObservableObject {
         for line in strokes {
             for k in 0..<(line.count - 1) {
                 collide(with: Segment(line[k].x, line[k].y, line[k + 1].x, line[k + 1].y),
-                        reach: r + TraceGame.strokeHalfWidth, restitution: 0.15, friction: 0.3, h: h)
+                        reach: r + TraceGame.strokeHalfWidth, restitution: 0.15, friction: 0.08, h: h)
             }
         }
         for wall in level.walls {
-            collide(with: wall, reach: r + TraceGame.wallHalfWidth, restitution: 0.3, friction: 0.6, h: h)
+            collide(with: wall, reach: r + TraceGame.wallHalfWidth, restitution: 0.3, friction: 0.2, h: h)
         }
         for rotor in level.rotors {
             collideRotor(rotor, reach: r + 0.9)
