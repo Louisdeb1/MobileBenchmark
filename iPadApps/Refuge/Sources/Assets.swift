@@ -410,11 +410,36 @@ enum RefugeAssets {
         }
     }
 
+    /// An arrow pointing along -Z, centred on its middle.
     static func arrow(_ b: inout MeshBuilder) {
-        b.addCylinder(base: float3(0, 0, 0.35), height: 0.7, r0: 0.01, r1: 0.01, segments: 4, color: rgb(0x8A6A48), caps: false)
         b.transform = .rotationX(-.pi / 2)
-        b.addCylinder(base: float3(0, 0.35, 0), height: 0.08, r0: 0.025, r1: 0, segments: 4, color: rgb(0x30343C))
+        b.addCylinder(base: float3(0, -0.35, 0), height: 0.7, r0: 0.012, r1: 0.012, segments: 4, color: rgb(0x8A6A48), caps: false)
+        b.addCylinder(base: float3(0, 0.35, 0), height: 0.09, r0: 0.028, r1: 0, segments: 4, color: rgb(0x30343C))
+        for k in 0..<3 {
+            let a = Float(k) / 3 * 2 * .pi
+            b.addBox(center: float3(cos(a) * 0.025, -0.28, sin(a) * 0.025), size: float3(0.006, 0.12, 0.04), color: rgb(0xE8E0D0))
+        }
         b.transform = .identity
+    }
+
+    /// The rescue ship that answers the signal fires (bow towards -Z).
+    static func ship(_ b: inout MeshBuilder) {
+        let hull = rgb(0x2A2626), stripe = rgb(0xB0382A), deck = rgb(0x8A6A48), sail = rgb(0xE8E0CC)
+        b.addBox(center: float3(0, 1.3, 0.5), size: float3(5, 2.6, 17), color: hull)
+        b.addBox(center: float3(0, 1.4, -9.5), size: float3(3.6, 2.4, 3), color: hull)
+        b.addBox(center: float3(0, 1.6, -11.9), size: float3(1.8, 2.0, 2), color: hull)
+        b.addBox(center: float3(0, 2.45, 0.5), size: float3(5.06, 0.3, 17.06), color: stripe)
+        b.addBox(center: float3(0, 2.66, -0.5), size: float3(4.7, 0.12, 21), color: deck)
+        b.addBox(center: float3(0, 3.7, 6.2), size: float3(3.8, 2.0, 3.6), color: rgb(0xD8CFBE))
+        b.addBox(center: float3(0, 4.8, 6.2), size: float3(4.1, 0.2, 3.9), color: rgb(0x4A3A2E))
+        let masts: [(z: Float, h: Float)] = [(-3.5, 15), (3, 12)]
+        for m in masts {
+            b.addCylinder(base: float3(0, 2.7, m.z), height: m.h, r0: 0.22, r1: 0.13, segments: 6, color: deck)
+            b.addBox(center: float3(0, 2.7 + m.h * 0.55, m.z + 0.25), size: float3(6.2, m.h * 0.55, 0.12), color: sail)
+            b.addBox(center: float3(0, 2.7 + m.h * 0.84, m.z), size: float3(6.8, 0.14, 0.14), color: deck)
+        }
+        b.addBox(center: float3(0, 5.2, 8.1), size: float3(0.35, 0.35, 0.35), color: rgb(0xFFD080, emissive: 2.5))
+        b.addBox(center: float3(0, 6.0, -12.4), size: float3(0.3, 0.3, 0.3), color: rgb(0xFFD080, emissive: 2.5))
     }
 
     static func flameCore(_ b: inout MeshBuilder) {
