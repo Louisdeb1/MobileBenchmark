@@ -121,7 +121,7 @@ struct MapView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            ForEach(Array(list.enumerated()), id: \.element.id) { k, m in
+            ForEach(list.enumerated(), id: \.element.id) { k, m in
                 HStack(spacing: 10) {
                     Image(systemName: m.kind.symbol)
                         .foregroundStyle(.orange)
@@ -352,7 +352,7 @@ struct GalaxyMapView: View {
                 } else {
                     Circle()
                         .fill(visited ? Color.white : Color.clear)
-                        .overlay(Circle().stroke(.white, lineWidth: 1.5))
+                        .stroke(.white, lineWidth: 1.5)
                         .frame(width: 12, height: 12)
                 }
                 if current {

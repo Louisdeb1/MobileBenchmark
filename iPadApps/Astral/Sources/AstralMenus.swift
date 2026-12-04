@@ -85,7 +85,7 @@ struct TitleButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(secondary ? .white : .black)
         .background(secondary ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color.white.opacity(0.92)), in: Capsule())
-        .overlay(Capsule().stroke(.white.opacity(0.4), lineWidth: 1))
+        .overlay { Capsule().stroke(.white.opacity(0.4), lineWidth: 1) }
     }
 }
 
@@ -170,7 +170,7 @@ struct PauseView: View {
             Text("Commandes")
                 .font(.headline)
             ForEach(Self.tips, id: \.self) { tip in
-                Text("· " + tip.frenchSpacing)
+                Text("· \(tip.frenchSpacing)")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

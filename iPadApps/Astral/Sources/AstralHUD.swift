@@ -213,12 +213,10 @@ struct GaugeRow: View {
                 .font(.caption)
                 .frame(width: 16)
                 .foregroundStyle(color)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.15))
-                    Capsule().fill(color)
-                        .frame(width: geo.size.width * max(0, min(1, value)))
-                }
+            ZStack {
+                Capsule().fill(.white.opacity(0.15))
+                Capsule().fill(color)
+                    .scaleEffect(x: max(0.001, min(1, value)), anchor: .leading)
             }
             .frame(height: 7)
         }
@@ -290,7 +288,7 @@ struct ToastView: View {
         .foregroundStyle(.white)
         .padding(14)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(tint.opacity(0.5), lineWidth: 1))
+        .overlay { RoundedRectangle(cornerRadius: 16).stroke(tint.opacity(0.5), lineWidth: 1) }
         .environment(\.colorScheme, .dark)
     }
 
@@ -363,26 +361,26 @@ struct ThrottleSlider: View {
     var value: Float
     var setValue: (Float) -> Void
 
+    private let height: CGFloat = 250
+
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                Capsule().fill(.black.opacity(0.35))
-                Capsule()
-                    .fill(LinearGradient(colors: [.cyan.opacity(0.5), .cyan], startPoint: .bottom, endPoint: .top))
-                    .frame(height: max(24, geo.size.height * CGFloat(value)))
-                Image(systemName: "flame.fill")
-                    .font(.caption)
-                    .foregroundStyle(.white)
-                    .padding(.bottom, 6)
-            }
-            .overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 1))
-            .contentShape(Capsule())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-                let v = 1 - g.location.y / geo.size.height
-                setValue(Float(min(max(v, 0), 1)))
-            })
+        ZStack(alignment: .bottom) {
+            Capsule().fill(.black.opacity(0.35))
+            Capsule()
+                .fill(LinearGradient(colors: [.cyan.opacity(0.5), .cyan], startPoint: .bottom, endPoint: .top))
+                .frame(height: max(24, height * CGFloat(value)))
+            Image(systemName: "flame.fill")
+                .font(.caption)
+                .foregroundStyle(.white)
+                .padding(.bottom, 6)
         }
-        .frame(width: 52, height: 250)
+        .frame(width: 52, height: height)
+        .overlay { Capsule().stroke(.white.opacity(0.35), lineWidth: 1) }
+        .contentShape(Capsule())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+            let v = 1 - g.location.y / height
+            setValue(Float(min(max(v, 0), 1)))
+        })
         .accessibilityElement()
         .accessibilityLabel("Poussée")
         .accessibilityValue("\(Int(value * 100)) %")
