@@ -351,7 +351,7 @@ struct ToastView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(toast.title).font(.headline).foregroundStyle(.white)
                 if let s = toast.subtitle {
-                    Text(s).font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                    Text(s.frenchSpacing).font(.subheadline).foregroundStyle(.white.opacity(0.8))
                 }
             }
         }
@@ -370,7 +370,7 @@ struct DialogView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(line.speaker).font(.system(size: 15 * scale, weight: .bold)).foregroundStyle(.orange)
-            Text(line.text).font(.system(size: 17 * scale)).foregroundStyle(.white)
+            Text(line.text.frenchSpacing).font(.system(size: 17 * scale)).foregroundStyle(.white)
         }
         .padding(18)
         .frame(maxWidth: 620 * scale, alignment: .leading)
@@ -635,7 +635,7 @@ struct JournalView: View {
             ForEach(game.save.lore.sorted(), id: \.self) { i in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(Lore.pages[i].title).font(.headline).foregroundStyle(.orange)
-                    Text(Lore.pages[i].text).font(.body)
+                    Text(Lore.pages[i].text.frenchSpacing).font(.body)
                 }
             }
         }

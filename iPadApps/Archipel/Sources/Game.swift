@@ -641,7 +641,7 @@ final class ArchipelGame {
             let count = save.lit.count
             showToast(Toast(title: "\(lh.name) rallumé", subtitle: count < 7 ? "\(count) phare\(count > 1 ? "s" : "") sur 7 · voyage rapide débloqué" : "Les sept phares veillent de nouveau !", symbol: "light.beacon.max.fill"))
             if count == 7 {
-                toastQueue.append(Toast(title: "L'archipel est sauvé", subtitle: "Les navires retrouvent leur chemin. Continue d'explorer !", symbol: "sparkles"))
+                toastQueue.append(Toast(title: "Les sept phares brillent", subtitle: "Leurs faisceaux se croisent au-dessus de la mer. Le bestiaire, lui, attend encore ses dernières pages.", symbol: "sparkles"))
                 r.sky.starBrightness = 1.6
             }
             storeSave()
@@ -678,7 +678,7 @@ final class ArchipelGame {
                     .min { simd_distance($0.position.xz, village.center.xz) < simd_distance($1.position.xz, village.center.xz) }
                 text = Lore.elderLine(lighthouse: unlit?.name, direction: unlit.map { Lore.direction(from: village.center.xz, to: $0.position.xz) })
             } else {
-                text = v.line(of: npc)
+                text = v.line(of: npc, context: talkContext(village: village, landmarks: landmarks))
             }
             hud.dialog = DialogLine(speaker: v.speaker(of: npc, villageName: village.name), text: text)
             dialogTimer = 6
@@ -962,6 +962,29 @@ final class ArchipelGame {
         let hours = Int(r.env.timeOfDay * 24), minutes = Int((r.env.timeOfDay * 24 - Float(hours)) * 60)
         let clock = String(format: "%02dh%02d", hours, minutes / 10 * 10)
         if hud.clock != clock { hud.clock = clock }
+    }
+
+    /// What a villager can talk about right now: weather, hour, nearby lighthouses.
+    private func talkContext(village: Village, landmarks: Landmarks) -> TalkContext {
+        var c = TalkContext(village: village.name)
+        if let r = renderer {
+            let t = r.env.timeOfDay
+            c.raining = r.env.rain > 0.3
+            c.night = t < 0.23 || t > 0.85
+            c.dawn = t >= 0.23 && t < 0.32
+        }
+        c.litCount = save.lit.count
+        c.totalLighthouses = landmarks.lighthouses.count
+        let here = village.center.xz
+        if let nearest = landmarks.lighthouses.min(by: { simd_distance($0.position.xz, here) < simd_distance($1.position.xz, here) }) {
+            c.nearestLighthouse = nearest.name
+            c.nearestLit = save.lit.contains(nearest.id)
+        }
+        if let dark = landmarks.lighthouses.filter({ !save.lit.contains($0.id) })
+            .min(by: { simd_distance($0.position.xz, here) < simd_distance($1.position.xz, here) }) {
+            c.darkLighthouse = (name: dark.name, direction: Lore.direction(from: here, to: dark.position.xz))
+        }
+        return c
     }
 
     func showToast(_ t: Toast) {

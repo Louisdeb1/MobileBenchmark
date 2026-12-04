@@ -20,65 +20,122 @@ enum Role {
         }
     }
 
+    /// Lines that hold whatever the weather, the hour or the player's progress.
     var lines: [String] {
         switch self {
         case .elder, .villager: return Lore.villagerLines
         case .farmer: return [
-            "Les moutons ont encore trouvé un trou dans la clôture…",
-            "La terre est bonne ici. Regarde comme l'herbe est verte !",
-            "Si tu croises un renard, éloigne-le de mon poulailler, veux-tu ?",
-            "Le coq chante tous les matins à l'aube. Impossible de faire la grasse matinée !",
-            "Mes chevaux adorent galoper dans la prairie quand le vent se lève.",
+            "Encore un trou dans la clôture. Les moutons connaissent le chemin des falaises mieux que moi.",
+            "Si tu croises un renard, fais du bruit : il ne touche pas aux poules quand on le voit venir.",
+            "Le coq chante une heure avant le soleil. Personne ici ne lui a jamais appris l'heure.",
+            "Je laisse les chevaux dans le pré du haut quand le vent tourne à l'ouest. Ils sentent la pluie avant nous.",
+            "Les cochons retournent tout le verger. Au moins, ils trouvent les pommes tombées.",
         ]
         case .fisher: return [
-            "Ça mord bien ce matin. La mer est généreuse.",
-            "J'ai vu des dauphins sauter au large, hier. Toute une famille !",
-            "Une baleine passe parfois au large quand la mer est calme. Guette son souffle à l'horizon.",
-            "Les phoques adorent se dorer sur les plages de galets.",
-            "Sous l'eau claire des criques, les bancs de poissons brillent comme de l'argent.",
+            "Deux paniers de maquereaux avant le lever du soleil. Le reste, c'est pour les mouettes.",
+            "Des dauphins suivent parfois les barques jusqu'à la passe. Ils aiment le sillage.",
+            "Une baleine longe la côte quand la mer est plate. On voit son souffle avant son dos.",
+            "Les phoques dorment sur les galets de la pointe. Approche doucement, ils plongent au moindre bruit.",
+            "Dans les criques, l'eau est si claire qu'on compte les poissons depuis la barque.",
         ]
         case .merchant: return [
-            "Des pommes, des épices, des cordes… Tout ce qu'il faut pour un voyageur !",
-            "Tu as l'air d'avoir parcouru du chemin. Les routes de l'archipel sont belles, hein ?",
-            "Les marins racontent qu'on voit des flamants roses dans les lagunes peu profondes.",
-            "Reviens quand tu veux, ma boutique est toujours ouverte… sauf quand il pleut.",
+            "Cordes de chanvre, lanternes, pommes séchées. Les marins de Brisemer achètent tout avant l'hiver.",
+            "Tes semelles sont pleines de sable noir. Tu viens des plages du sud, non ?",
+            "Un marin m'a juré avoir vu des flamants dans les lagunes. Il m'a payé en coquillages, alors je ne sais pas.",
+            "Je ferme quand il pleut : la toile de l'étal prend l'eau.",
         ]
         case .child: return [
-            "Tu veux jouer à chat ? Attrape-moi si tu peux !",
-            "J'ai vu un hérisson près du bois ! Il était tout petit, tout rond !",
-            "Plus tard, je serai gardienne de phare. Ou dresseuse de dauphins !",
-            "Mon chien me suit partout. Il s'appelle Biscuit !",
-            "Tu as un planeur ? Trop bien ! Tu m'emmènes ?",
+            "On joue à chat ? C'est toi le chat !",
+            "J'ai vu un hérisson derrière le moulin. Il s'est mis en boule quand j'ai voulu le toucher.",
+            "Plus tard, je garderai un phare. Ou j'apprendrai aux dauphins à rapporter des bâtons.",
+            "Mon chien s'appelle Biscuit. Il a peur des crabes.",
+            "Tu as un planeur ? Tu sautes vraiment des falaises avec ça ?",
         ]
         case .musician: return [
-            "Cette chanson parle des sept phares et de la nuit qui recule.",
-            "Le soir venu, tout le village danse sur la place. Reste avec nous !",
-            "La musique, c'est comme le vent : elle voyage d'île en île.",
+            "Cette chanson compte les sept phares, un couplet par flamme.",
+            "Le soir, on pousse les tables et tout le village danse sur la place. Reste jusqu'à la nuit.",
+            "J'ai appris ce refrain à Sablonne. Là-bas, ils le chantent deux fois plus vite.",
         ]
         case .traveler: return [
-            "Je marche d'un village à l'autre depuis trois lunes.",
-            "Les flamants roses se rassemblent dans les lagunes. Quel spectacle au coucher du soleil !",
-            "Prends de la hauteur avec ton planeur : d'en haut, l'archipel est incroyable.",
-            "Les aigles tournent au-dessus des sommets. Ils voient tout, eux.",
-            "La nuit, méfie-toi : les loups hurlent dans les montagnes. Mais ils ont plus peur de toi que toi d'eux.",
+            "Trois lunes que je marche de village en village. Mes bottes n'en ont plus pour longtemps.",
+            "Les flamants se posent dans les lagunes peu profondes, côté soleil couchant.",
+            "Grimpe sur une crête et ouvre ton planeur : d'en haut, on voit où les routes mènent.",
+            "Les aigles tournent au-dessus des sommets. S'ils descendent, c'est qu'un lapin a bougé.",
+            "Les loups chassent dans les montagnes la nuit. Reste sur les sentiers et ils te laisseront passer.",
         ]
         case .keeper: return [
-            "Ce phare veille sur les marins depuis des siècles.",
-            "Chaque nuit, je regarde la lumière balayer la mer. On ne s'en lasse jamais.",
-            "Quand la brume tombe, le phare est le seul ami des bateaux.",
+            "La flamme se règle à la main, une mèche à la fois. Mon père m'a appris, son père lui avait appris.",
+            "Quand la brume monte, je sonne la cloche toutes les deux minutes jusqu'au matin.",
+            "D'ici, je reconnais chaque barque à sa voile.",
         ]
         case .hermit: return [
-            "Le silence des sommets apaise l'esprit.",
-            "J'ai choisi de vivre ici, près du sanctuaire. Le vent m'apporte tout ce qu'il faut savoir.",
-            "Assieds-toi un moment. Regarde les nuages. Rien ne presse.",
+            "Ici, on n'entend que le vent dans les pierres du sanctuaire. Ça me suffit.",
+            "Je descends au village une fois par saison, pour le sel et le fil. Le reste, la montagne le donne.",
+            "Assieds-toi. Les nuages passent plus vite qu'on ne croit, vus d'ici.",
         ]
         case .explorer: return [
-            "Ces ruines cachent encore bien des secrets.",
-            "J'ai trouvé des gravures étranges sur ces pierres. Elles parlent d'étoiles tombées…",
-            "Il y a des coffres anciens dans certaines ruines. Ouvre l'œil !",
+            "Ces ruines ont été bâties avant les phares. Regarde : aucune pierre n'est taillée de la même façon.",
+            "Les gravures sur ces murs montrent une étoile qui tombe en morceaux. Sept morceaux, je crois.",
+            "Les coffres des ruines ne sont pas verrouillés. Personne n'est jamais venu les chercher, voilà tout.",
         ]
         }
     }
+
+    /// Lines tied to the moment: rain, night, dawn, how many lighthouses burn, the nearest dark one.
+    func situational(_ c: TalkContext) -> [String] {
+        var out: [String] = []
+        switch self {
+        case .elder, .villager:
+            if c.raining { out.append("Rentre à l'abri, ou au moins sous les arbres. La pluie de \(c.village) mouille jusqu'aux os.") }
+            if c.night { out.append("Tu marches de nuit ? Prends le sentier du port, les lanternes y restent allumées.") }
+            if c.litCount > 0 && c.litCount < c.totalLighthouses {
+                out.append("\(c.litCount) phare\(c.litCount > 1 ? "s" : "") sur \(c.totalLighthouses) brille\(c.litCount > 1 ? "nt" : "") de nouveau. Les anciens n'osaient plus l'espérer.")
+            }
+        case .farmer:
+            if c.raining { out.append("Cette pluie, c'est bon pour les champs. Moins pour mon dos.") }
+            if c.dawn { out.append("Le coq a déjà chanté deux fois. Tu es matinal, pour un voyageur.") }
+        case .fisher:
+            if c.raining { out.append("Pas de sortie en mer par ce temps. Les filets attendront demain.") }
+            if c.night { out.append("La nuit, je pêche au lamparo. Les poissons montent vers la lumière.") }
+            if let dark = c.darkLighthouse {
+                out.append("Sans le \(dark.name), personne ne s'aventure vers \(dark.direction) après le coucher du soleil.")
+            }
+        case .merchant:
+            if c.raining { out.append("Tu vois bien que c'est fermé. Reviens quand la toile aura séché.") }
+        case .child:
+            if c.night { out.append("Maman dit que je dois rentrer quand les lucioles sortent. J'en ai vu que trois, ça compte pas.") }
+            if c.raining { out.append("Je saute dans toutes les flaques ! Tu viens ?") }
+        case .musician:
+            if c.night { out.append("Écoute : la place de \(c.village) chante plus fort une fois la nuit tombée.") }
+        case .traveler:
+            if let dark = c.darkLighthouse {
+                out.append("On dit que le \(dark.name) est éteint depuis des années. Il se trouve vers \(dark.direction), si tu passes par là.")
+            }
+        case .keeper:
+            out.append(c.nearestLit
+                ? "Le \(c.nearestLighthouse) brûle de nouveau. Cette nuit, les barques pourront rentrer tard."
+                : "Le \(c.nearestLighthouse) est froid depuis le départ du dernier gardien. Je l'entretiens quand même.")
+        case .hermit:
+            if c.raining { out.append("La pluie lave les pierres du sanctuaire. Le lendemain, elles brillent un peu plus.") }
+        case .explorer:
+            if c.night { out.append("De nuit, les gravures des ruines se lisent mieux à la lanterne : l'ombre creuse les traits.") }
+        }
+        return out
+    }
+}
+
+/// What a speaker can see around them when the player talks to them.
+struct TalkContext {
+    var village: String
+    var raining = false
+    var night = false
+    var dawn = false
+    var litCount = 0
+    var totalLighthouses = 7
+    var nearestLighthouse = "phare"
+    var nearestLit = false
+    /// Closest lighthouse still dark, with its direction ("le nord-est").
+    var darkLighthouse: (name: String, direction: String)?
 }
 
 /// Every inhabitant of the archipelago: villagers with jobs, travellers, lighthouse keepers, hermits and explorers.
@@ -448,11 +505,16 @@ final class Villagers {
 
     func talk(_ i: Int) -> NPC {
         npcs[i].talking = 6
-        npcs[i].line = (npcs[i].line + 1) % max(npcs[i].role.lines.count, 1)
+        npcs[i].line = (npcs[i].line + 1) % max(npcs[i].role.lines.count * 2, 1)
         return npcs[i]
     }
 
-    func line(of npc: NPC) -> String {
+    /// Every other conversation picks a line about the moment, when there is one.
+    func line(of npc: NPC, context: TalkContext) -> String {
+        let situational = npc.role.situational(context)
+        if !situational.isEmpty && npc.line % 2 == 0 {
+            return situational[(npc.line / 2) % situational.count]
+        }
         let lines = npc.role.lines
         return lines[npc.line % max(lines.count, 1)]
     }

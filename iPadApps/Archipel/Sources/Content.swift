@@ -24,14 +24,13 @@ enum Lore {
     ]
 
     static let villagerLines: [String] = [
-        "Belle journée pour naviguer, tu ne trouves pas ?",
-        "Les mouettes sont nerveuses aujourd'hui. Le temps va tourner.",
+        "Les mouettes volent bas aujourd'hui. Le temps va tourner avant ce soir.",
         "On dit qu'un éclat d'étoile brille au sommet de la grande montagne.",
-        "Avec un planeur, saute d'une falaise et maintiens le bouton de saut… enfin, appuie une fois en l'air !",
+        "Saute d'une falaise et appuie une seconde fois sur Saut en l'air : ton planeur s'ouvre tout seul.",
         "Mon grand-père gardait un phare. Il disait que la mer ne pardonne pas l'obscurité.",
         "Les barques au ponton sont à tout le monde. Prends-en une si tu veux rejoindre les autres îles.",
         "La nuit, les lucioles dansent dans les prairies. C'est le meilleur moment pour se promener.",
-        "Il paraît que les ruines cachent des coffres. Personne n'ose y aller seul.",
+        "Il paraît que les ruines cachent des coffres. Mon cousin y est allé une fois ; il est revenu avec une page de carnet et rien d'autre.",
         "Escalader les falaises fatigue vite. Repose-toi sur un replat avant de continuer.",
         "Quand il pleut, les rochers glissent. Fais attention en montagne.",
         "Les sanctuaires sur les crêtes donnent de l'endurance à ceux qui les éveillent.",
@@ -40,9 +39,9 @@ enum Lore {
 
     static func elderLine(lighthouse: String?, direction: String?) -> String {
         guard let lighthouse, let direction else {
-            return "Les sept phares brillent de nouveau. Merci, voyageur. L'archipel ne l'oubliera pas."
+            return "Les sept phares brillent. Cette nuit, pour la première fois depuis le départ du gardien, les barques rentreront sans lanterne."
         }
-        return "Le \(lighthouse), vers \(direction), attend encore sa flamme. Le chemin est long, mais la vue en vaut la peine."
+        return "Le \(lighthouse), vers \(direction), est encore éteint. Par nuit claire, on devrait voir son faisceau d'ici."
     }
 
     static func direction(from: SIMD2<Float>, to: SIMD2<Float>) -> String {
@@ -166,13 +165,13 @@ enum Bestiary {
         Entry(id: "goat", name: "Bouquetin", symbol: "mountain.2.fill", hint: "Pentes rocheuses des montagnes."),
         Entry(id: "hedgehog", name: "Hérisson", symbol: "leaf.fill", hint: "Forêts, surtout au crépuscule."),
         Entry(id: "squirrel", name: "Écureuil roux", symbol: "tree.fill", hint: "Forêts, près des arbres."),
-        Entry(id: "sheep", name: "Mouton", symbol: "cloud.fill", hint: "Pâturages des villages."),
-        Entry(id: "cow", name: "Vache", symbol: "pawprint.fill", hint: "Pâturages des villages."),
-        Entry(id: "horse", name: "Cheval", symbol: "figure.equestrian.sports", hint: "Pâturages des villages."),
+        Entry(id: "sheep", name: "Mouton", symbol: "cloud.fill", hint: "Pâturages des villages, toujours en troupeau."),
+        Entry(id: "cow", name: "Vache", symbol: "pawprint.fill", hint: "Prés autour des fermes."),
+        Entry(id: "horse", name: "Cheval", symbol: "figure.equestrian.sports", hint: "Grands prés des villages, là où il peut galoper."),
         Entry(id: "pig", name: "Cochon", symbol: "pawprint.fill", hint: "Autour des maisons."),
-        Entry(id: "chicken", name: "Poule", symbol: "bird.fill", hint: "Dans chaque village."),
+        Entry(id: "chicken", name: "Poule", symbol: "bird.fill", hint: "Dans chaque village, près des maisons."),
         Entry(id: "rooster", name: "Coq", symbol: "sunrise.fill", hint: "Il chante à l'aube dans les villages."),
-        Entry(id: "dog", name: "Chien", symbol: "dog.fill", hint: "Les villages. Il aime suivre les voyageurs."),
+        Entry(id: "dog", name: "Chien", symbol: "dog.fill", hint: "Les villages. Il suit volontiers les voyageurs."),
         Entry(id: "cat", name: "Chat", symbol: "cat.fill", hint: "Les ruelles des villages."),
         Entry(id: "duck", name: "Canard colvert", symbol: "bird.fill", hint: "Eaux calmes près des côtes, avec ses petits."),
         Entry(id: "heron", name: "Héron cendré", symbol: "bird.fill", hint: "Eaux peu profondes."),
@@ -194,4 +193,15 @@ enum Bestiary {
     ]
 
     static func name(_ id: String) -> String { entries.first { $0.id == id }?.name ?? id }
+}
+
+extension String {
+    /// French typography: a narrow no-break space before ? ! : ; and inside « », so punctuation never wraps alone.
+    var frenchSpacing: String {
+        var out = self
+        for mark in ["?", "!", ":", ";", "»"] {
+            out = out.replacingOccurrences(of: " " + mark, with: "\u{202F}" + mark)
+        }
+        return out.replacingOccurrences(of: "« ", with: "«\u{202F}")
+    }
 }
