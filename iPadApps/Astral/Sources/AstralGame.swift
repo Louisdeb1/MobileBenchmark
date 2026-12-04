@@ -343,7 +343,10 @@ final class AstralGame {
         side = simd_normalize(side)
         let up = simd_normalize(simd_cross(side, axis))
         let a = Double(titleAngle)
-        let pos = c + (side * cos(a) + up * sin(a) * 0.4 + axis * 0.55) * dist
+        let sideOffset: double3 = side * cos(a)
+        let upOffset: double3 = up * (sin(a) * 0.4)
+        let axisOffset: double3 = axis * 0.55
+        let pos: double3 = c + (sideOffset + upOffset + axisOffset) * dist
         let fwd = simd_normalize(f3(c - pos))
         let right = simd_normalize(simd_cross(fwd, float3(0, 1, 0)))
         let target = c + d3(right) * dist * 0.28

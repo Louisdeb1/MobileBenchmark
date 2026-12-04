@@ -11,12 +11,13 @@ Des applications et des jeux natifs pour iPad Pro M1 (iPadOS 26), compilés en *
 
 ### Jeux
 
-Les jeux partagent un moteur 3D Metal (`Shared/`) : terrain procédural de plus de 10 km de côté, eau, ciel physique avec cycle jour-nuit, ombres, herbe, végétation instanciée, particules et météo.
+Les jeux partagent un moteur Metal (`Shared/`). Archipel et Refuge y ajoutent un monde commun : terrain procédural de plus de 10 km de côté, eau, ciel physique avec cycle jour-nuit, ombres, herbe, végétation instanciée et météo. Astral n'utilise que la base du moteur (post-traitement, maillages, commandes) et dessine l'espace avec ses propres shaders.
 
 | Jeu | Dossier | Le principe |
 | --- | --- | --- |
 | **Archipel** | `Archipel/` | Exploration d'un archipel : sept phares éteints à rallumer, planeur, barques, villages habités, 34 espèces à consigner dans le bestiaire. |
 | **Refuge** | `Refuge/` | Survie sur une côte froide après un naufrage : faim, chaleur et santé, récolte, artisanat, construction d'un abri, loups et ours. Trois tours de signal à allumer sur les sommets pour appeler un navire. |
+| **Astral** | `Astral/` | Odyssée spatiale dans six systèmes reliés par des portes de saut : planètes générées sur le GPU, stations et marché, contrats, pirates, minage, croisière et pilote automatique. Cinq épaves anciennes à scanner pour ouvrir la porte du Cœur, où tourne un trou noir. |
 
 Révise et Cap utilisent **Apple Intelligence**, qui fonctionne entièrement sur l'appareil. Elle doit être activée dans *Réglages › Apple Intelligence et Siri*. Sans elle, les deux apps restent utilisables, sans les fonctions IA.
 
@@ -58,7 +59,9 @@ Installez AltServer sur l'ordinateur, puis AltStore sur l'iPad (voir [altstore.i
 - **Cap** : au premier lancement, choisissez « Découvrir avec des exemples » pour voir l'app remplie, puis *Réglages › Tout effacer* pour démarrer pour de vrai. Le bilan IA se trouve dans *Bilans IA*.
 - **Archipel** : joystick à gauche, glisser à droite pour regarder, pincer pour zoomer. Sautez puis appuyez de nouveau sur Saut pour planer. Les phares rallumés servent de voyage rapide depuis la carte.
 - **Refuge** : fouillez l'épave, ramassez branches, silex et fibres, puis fabriquez corde, torche et hache depuis le **sac**. Le bouton orange frappe (ou tire, ou pose une pièce en mode construction), la bulle au centre récolte et ouvre. Un feu de camp et un toit vous gardent au chaud la nuit ; un lit fixe le point de réveil.
-- **Clavier et manette** (les deux jeux) : ZQSD (WASD en QWERTY) ou flèches pour marcher, Espace pour sauter, Maj pour courir, E pour interagir. Dans Refuge : F frapper, I sac, B construire, R tourner, X démonter, A changer d'outil (Q en QWERTY). Manette : A saut, X interagir, gâchette droite frapper, Y sac, bouton gauche construire.
+- **Astral** : joystick à gauche pour diriger, curseur de poussée tout à droite, gros bouton pour tirer. La **carte** (en haut à droite) choisit une destination ; le bouton *Pilote* s'y rend seul, en passant en croisière quand la voie est libre. Amarrez-vous en station pour vendre le minerai, accepter des contrats et améliorer le vaisseau. Écoutez les rumeurs au comptoir : elles placent les épaves sur la carte.
+- **Clavier et manette** (Archipel et Refuge) : ZQSD (WASD en QWERTY) ou flèches pour marcher, Espace pour sauter, Maj pour courir, E pour interagir. Dans Refuge : F frapper, I sac, B construire, R tourner, X démonter, A changer d'outil (Q en QWERTY). Manette : A saut, X interagir, gâchette droite frapper, Y sac, bouton gauche construire.
+- **Astral au clavier** : ZQSD ou flèches pour diriger, A et E pour le roulis, R et F pour la poussée, Espace tir, Maj boost, C croisière, T pilote automatique, Entrée amarrage et scan, M carte. Manette : stick gauche, gâchette droite tir, gâchette gauche boost, boutons d'épaule pour la poussée, Y croisière, X pilote, A action, B carte.
 
 ## 4. Modifier une app
 
