@@ -2,6 +2,7 @@ import GameController
 import MetalKit
 import QuartzCore
 import simd
+import SwiftUI
 
 /// Touch aim stick output, shared between SwiftUI and the game loop.
 final class AimInput {
