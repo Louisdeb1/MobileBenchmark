@@ -193,7 +193,7 @@ struct TraceBoard: View {
         }
 
         for rotor in level.rotors {
-            let bar = rotor.bar(at: game.clock)
+            let bar = rotor.bar(at: game.rotorTime)
             var path = Path()
             path.move(to: vp.point(bar.a))
             path.addLine(to: vp.point(bar.b))

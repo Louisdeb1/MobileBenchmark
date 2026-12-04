@@ -104,21 +104,28 @@ struct SheetTile: View {
                     ForEach(0..<3, id: \.self) { k in
                         Image(systemName: k < stars ? "star.fill" : "star")
                             .font(.caption)
-                            .foregroundStyle(k < stars ? Color(red: 0.92, green: 0.62, blue: 0.05) : Color.gray.opacity(0.45))
+                            .foregroundStyle(k < stars ? Color(red: 0.92, green: 0.62, blue: 0.05) : emptyStar)
                     }
                 }
             }
-            .foregroundStyle(Color(red: 0.12, green: 0.2, blue: 0.55))
+            .foregroundStyle(unlocked ? Color(red: 0.12, green: 0.2, blue: 0.55) : Color.white.opacity(0.5))
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-            .background(paper, in: RoundedRectangle(cornerRadius: 6))
-            .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
-            .opacity(unlocked ? 1 : 0.45)
+            .background(unlocked ? AnyShapeStyle(paper) : AnyShapeStyle(Color.white.opacity(0.06)),
+                        in: RoundedRectangle(cornerRadius: 6))
+            .overlay {
+                if !unlocked {
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.12))
+                }
+            }
+            .shadow(color: .black.opacity(unlocked ? 0.3 : 0), radius: 4, y: 2)
         }
         .buttonStyle(.plain)
         .disabled(!unlocked)
         .accessibilityLabel(unlocked ? "Feuille \(number), \(title), \(stars) étoiles sur 3" : "Feuille \(number), verrouillée")
     }
+
+    private var emptyStar: Color { unlocked ? Color.gray.opacity(0.45) : Color.white.opacity(0.2) }
 
     private var paper: some ShapeStyle {
         LinearGradient(colors: [Color(red: 0.99, green: 0.98, blue: 0.95), Color(red: 0.95, green: 0.93, blue: 0.88)],

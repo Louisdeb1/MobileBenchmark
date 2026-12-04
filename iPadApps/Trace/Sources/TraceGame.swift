@@ -31,7 +31,8 @@ final class TraceGame: ObservableObject {
     private(set) var ball: Vec
     private(set) var velocity = Vec.zero
     private(set) var trail: [Vec] = []
-    private(set) var clock = 0.0          // drives rotors, also while drawing
+    private(set) var clock = 0.0          // decoration only: drift, pulses, the marble's swirl
+    private(set) var rotorTime = 0.0      // rotors stand still while drawing and start with the marble
     private(set) var runTime = 0.0
     private(set) var flash = 0.0          // success / failure pulse
     private(set) var blocked: Vec?        // last point refused by a forbidden zone
@@ -165,6 +166,7 @@ final class TraceGame: ObservableObject {
         velocity = level.launch
         trail = []
         runTime = 0
+        rotorTime = 0
         stillTime = 0
         portalCooldown = 0
         showHint = false
@@ -177,6 +179,7 @@ final class TraceGame: ObservableObject {
         ball = level.start
         velocity = .zero
         trail = []
+        rotorTime = 0
         flash = 0
         failDelay = 0
         phase = .drawing
@@ -216,6 +219,7 @@ final class TraceGame: ObservableObject {
 
     private func step(_ h: Double) {
         portalCooldown = max(0, portalCooldown - h)
+        rotorTime += h
         var acc = Vec(0, TraceGame.gravity)
         for fan in level.fans where fan.box.contains(ball) { acc += fan.force }
         velocity += acc * h
@@ -298,7 +302,7 @@ final class TraceGame: ObservableObject {
     }
 
     private func collideRotor(_ rotor: Rotor, reach: Double) {
-        let bar = rotor.bar(at: clock)
+        let bar = rotor.bar(at: rotorTime)
         let c = bar.closest(to: ball)
         let d = ball - c
         let dist = d.length

@@ -67,7 +67,6 @@ struct PlayHUD: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(groupedNumber(hud.score))
                     .font(.system(size: 40, weight: .light, design: .rounded).monospacedDigit())
-                    .contentTransition(.numericText())
                 Text("× \(hud.multiplier)")
                     .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundStyle(Color(red: 0.6, green: 1, blue: 0.4))
