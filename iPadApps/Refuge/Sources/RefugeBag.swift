@@ -9,9 +9,12 @@ struct BagView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.55).ignoresSafeArea()
-                .onTapGesture { game.closeOverlay() }
-                .accessibilityHidden(true)
+            // Tapping outside the panel closes it; VoiceOver uses the explicit close button instead.
+            Button { game.closeOverlay() } label: {
+                Color.black.opacity(0.55).ignoresSafeArea()
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
             HStack(alignment: .top, spacing: 18) {
                 inventoryColumn
                 Divider().overlay(Color.white.opacity(0.2))

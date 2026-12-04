@@ -225,7 +225,8 @@ struct TopButtons: View {
 
     private func round(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
+            Label(label, systemImage: symbol)
+                .labelStyle(.iconOnly)
                 .font(.system(size: 19, weight: .semibold))
                 .frame(width: 50, height: 50)
                 .background(.black.opacity(0.3), in: Circle())
@@ -233,7 +234,6 @@ struct TopButtons: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.white)
-        .accessibilityLabel(label)
     }
 }
 
@@ -324,8 +324,9 @@ struct PromptButton: View {
 
     var body: some View {
         Button {
+            // A press stays queued until the next frame consumes it, so it can be released at once.
             game.input.press("interact")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { game.input.release("interact") }
+            game.input.release("interact")
         } label: {
             VStack(spacing: 2) {
                 HStack(spacing: 10) {
@@ -370,7 +371,8 @@ struct Hotbar: View {
             game.equip(item)
         } label: {
             ZStack(alignment: .bottomTrailing) {
-                Image(systemName: item?.symbol ?? "hand.raised.fill")
+                Label(item?.name ?? "Mains nues", systemImage: item?.symbol ?? "hand.raised.fill")
+                    .labelStyle(.iconOnly)
                     .font(.system(size: 18, weight: .semibold))
                     .frame(width: 46, height: 46)
                     .background(selected ? Color.orange.opacity(0.85) : Color.white.opacity(0.12), in: Circle())
@@ -384,7 +386,6 @@ struct Hotbar: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.white)
-        .accessibilityLabel(item?.name ?? "Mains nues")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

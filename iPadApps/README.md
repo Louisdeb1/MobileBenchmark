@@ -1,6 +1,6 @@
 # Apps iPad
 
-Quatre applications natives pour iPad Pro M1 (iPadOS 26), compilées en **IPA non signées** par GitHub Actions. Il n'y a pas besoin de Mac.
+Des applications et des jeux natifs pour iPad Pro M1 (iPadOS 26), compilés en **IPA non signées** par GitHub Actions. Il n'y a pas besoin de Mac.
 
 | App | Dossier | Ce qu'elle fait |
 | --- | --- | --- |
@@ -9,13 +9,22 @@ Quatre applications natives pour iPad Pro M1 (iPadOS 26), compilées en **IPA no
 | **Révise** | `Revise/` | Flashcards générées par l'IA de l'iPad à partir d'un PDF, de photos, d'un scan ou d'un texte, puis révision espacée (SM-2) et statistiques. |
 | **Cap** | `Cap/` | Tableau de bord de vie : budget, habitudes, objectifs, journal d'humeur, bilan IA de la semaine et questions sur vos données, verrouillage Face ID, sauvegarde et exports. |
 
+### Jeux
+
+Les jeux partagent un moteur 3D Metal (`Shared/`) : terrain procédural de plus de 10 km de côté, eau, ciel physique avec cycle jour-nuit, ombres, herbe, végétation instanciée, particules et météo.
+
+| Jeu | Dossier | Le principe |
+| --- | --- | --- |
+| **Archipel** | `Archipel/` | Exploration d'un archipel : sept phares éteints à rallumer, planeur, barques, villages habités, 34 espèces à consigner dans le bestiaire. |
+| **Refuge** | `Refuge/` | Survie sur une côte froide après un naufrage : faim, chaleur et santé, récolte, artisanat, construction d'un abri, loups et ours. Trois tours de signal à allumer sur les sommets pour appeler un navire. |
+
 Révise et Cap utilisent **Apple Intelligence**, qui fonctionne entièrement sur l'appareil. Elle doit être activée dans *Réglages › Apple Intelligence et Siri*. Sans elle, les deux apps restent utilisables, sans les fonctions IA.
 
 ## 1. Récupérer les IPA
 
 1. Sur GitHub, ouvrez l'onglet **Actions** du dépôt, puis le workflow **Build iPad apps (IPA)**.
 2. À chaque push qui modifie `iPadApps/`, seules les apps modifiées sont recompilées, l'une après l'autre sur un même Mac (`macos-15-intel` par défaut, car les Mac ARM gratuits de GitHub sont souvent saturés). Pour changer de machine, créez la variable de dépôt `IPAD_MAC_RUNNER` (par ex. `macos-latest`) dans *Settings › Secrets and variables › Actions › Variables*.
-3. Ouvrez la dernière exécution réussie. En bas de la page, téléchargez l'artefact **`iPad-apps-ipa`** : le zip contient `Particules.ipa`, `ShaderLab.ipa`, `Revise.ipa` et `Cap.ipa`. Le tableau en haut de la page indique le résultat de chaque app.
+3. Ouvrez la dernière exécution réussie. En bas de la page, téléchargez l'artefact **`iPad-apps-ipa`** : le zip contient les IPA des apps recompilées par cette exécution (par exemple `Archipel.ipa`, `Refuge.ipa`). Le tableau en haut de la page indique le résultat de chaque app.
 4. Si une compilation échoue, les autres IPA sont quand même publiées, et l'artefact **`build-logs`** contient les journaux complets.
 
 Les artefacts sont conservés 30 jours.
@@ -39,7 +48,7 @@ Installez AltServer sur l'ordinateur, puis AltStore sur l'iPad (voir [altstore.i
 ### Limites d'un identifiant Apple gratuit
 
 - Les apps expirent au bout de **7 jours**. Il suffit de les réinstaller ou de les rafraîchir : **les données sont conservées**.
-- **3 apps** installées de cette façon au maximum en même temps. Pour avoir les quatre, il faut un compte développeur payant (1 an de validité, sans limite), ou alterner.
+- **3 apps** installées de cette façon au maximum en même temps. Pour en avoir davantage, il faut un compte développeur payant (1 an de validité, sans limite), ou alterner.
 
 ## 3. Prise en main rapide
 
@@ -47,6 +56,9 @@ Installez AltServer sur l'ordinateur, puis AltStore sur l'iPad (voir [altstore.i
 - **Shader Lab** : choisissez un exemple dans la barre latérale et modifiez le code. L'aperçu se recompile tout seul et **⌘R** force la compilation. Touchez une erreur pour aller à la ligne. Votre fonction est `shade(uv, p, u)`, le menu **… › Aide-mémoire** liste les variables et les fonctions disponibles.
 - **Révise** : *Générer* › importez un PDF ou des photos › relisez et cochez les cartes › enregistrez dans un paquet. Révisez depuis *Aujourd'hui*, avec les touches 1 à 4 au clavier.
 - **Cap** : au premier lancement, choisissez « Découvrir avec des exemples » pour voir l'app remplie, puis *Réglages › Tout effacer* pour démarrer pour de vrai. Le bilan IA se trouve dans *Bilans IA*.
+- **Archipel** : joystick à gauche, glisser à droite pour regarder, pincer pour zoomer. Sautez puis appuyez de nouveau sur Saut pour planer. Les phares rallumés servent de voyage rapide depuis la carte.
+- **Refuge** : fouillez l'épave, ramassez branches, silex et fibres, puis fabriquez corde, torche et hache depuis le **sac**. Le bouton orange frappe (ou tire, ou pose une pièce en mode construction), la bulle au centre récolte et ouvre. Un feu de camp et un toit vous gardent au chaud la nuit ; un lit fixe le point de réveil.
+- **Clavier et manette** (les deux jeux) : ZQSD (WASD en QWERTY) ou flèches pour marcher, Espace pour sauter, Maj pour courir, E pour interagir. Dans Refuge : F frapper, I sac, B construire, R tourner, X démonter, A changer d'outil (Q en QWERTY). Manette : A saut, X interagir, gâchette droite frapper, Y sac, bouton gauche construire.
 
 ## 4. Modifier une app
 

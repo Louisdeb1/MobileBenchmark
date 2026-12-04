@@ -219,8 +219,8 @@ final class Creatures {
             case .wolf, .bear:
                 let sense: Float = c.kind == .wolf ? (night > 0.4 ? 55 : 25) : 20
                 var afraid: float2?
-                for f in fear where simd_distance(f.xz, c.position.xz) < f.w {
-                    afraid = c.position.xz - f.xz
+                for f in fear where simd_distance(float2(f.x, f.z), c.position.xz) < f.w {
+                    afraid = c.position.xz - float2(f.x, f.z)
                 }
                 if playerTorch && c.kind == .wolf && dist < 7 { afraid = -toPlayer }
                 if let a = afraid, c.kind == .wolf {

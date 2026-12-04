@@ -1197,11 +1197,6 @@ final class RefugeGame {
         sound.click()
     }
 
-    func placeFromButton() {
-        input.press("use")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.input.release("use") }
-    }
-
     private func placePiece() {
         guard let pl = placement else { return }
         guard pl.valid, inventory.pay(pl.piece.kind.cost) else {
