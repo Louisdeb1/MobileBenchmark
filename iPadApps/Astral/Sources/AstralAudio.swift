@@ -180,6 +180,65 @@ final class AstralAudio {
         enqueue(notes.enumerated().map { i, f in Voice(freq: f, amp: 0.06, attack: 0.4, decay: 3.5, duration: 7, harmonic: 0.4, delay: Float(i) * 0.25) })
     }
 
+    // MARK: Missiles, boss and hyperspace
+
+    func lockTick() {
+        enqueue([Voice(freq: 1250, amp: 0.035, decay: 0.03, duration: 0.07, harmonic: 0.1, square: 0.3)])
+    }
+
+    func lockOn() {
+        enqueue([Voice(freq: 1560, amp: 0.05, decay: 0.3, duration: 0.45, harmonic: 0.2, square: 0.35),
+                 Voice(freq: 2080, amp: 0.035, decay: 0.3, duration: 0.45, harmonic: 0.1, delay: 0.05, square: 0.2)])
+    }
+
+    func missileLaunch(volume: Float = 1) {
+        enqueue([Voice(freq: 160, sweep: 420, amp: 0.07, attack: 0.02, decay: 0.35, duration: 0.8, harmonic: 0.6)],
+                [NoiseBurst(amp: 0.22, decay: 0.45, duration: 1.1, cutoff: 0.12),
+                 NoiseBurst(amp: 0.12, decay: 0.05, duration: 0.12, cutoff: 0.6)], gain: volume)
+    }
+
+    func missileWarning() {
+        enqueue([Voice(freq: 1180, amp: 0.045, decay: 0.07, duration: 0.12, harmonic: 0.1, square: 0.5)])
+    }
+
+    func shieldDeflect() {
+        enqueue([Voice(freq: 560, sweep: 700, amp: 0.045, decay: 0.1, duration: 0.18, harmonic: 0.2, vibratoRate: 45, vibratoDepth: 70)],
+                gain: 0.8)
+    }
+
+    func shieldDown() {
+        enqueue([Voice(freq: 900, sweep: -760, amp: 0.1, decay: 0.7, duration: 1.4, harmonic: 0.4, vibratoRate: 20, vibratoDepth: 30)],
+                [NoiseBurst(amp: 0.2, decay: 0.6, duration: 1.4, cutoff: 0.08)])
+    }
+
+    /// The dreadnought announces itself: two low horns a fifth apart.
+    func bossHorn() {
+        enqueue([Voice(freq: 55, sweep: 6, amp: 0.15, attack: 0.5, decay: 2.2, duration: 4, harmonic: 0.9, square: 0.15),
+                 Voice(freq: 82.4, sweep: 6, amp: 0.1, attack: 0.6, decay: 2.2, duration: 4, harmonic: 0.7, delay: 0.25)])
+    }
+
+    func bossDeath() {
+        enqueue([Voice(freq: 48, sweep: -12, amp: 0.22, attack: 0.02, decay: 2.5, duration: 5, harmonic: 0.8)],
+                [NoiseBurst(amp: 0.45, decay: 2.2, duration: 5, cutoff: 0.03),
+                 NoiseBurst(amp: 0.3, decay: 0.4, duration: 0.8, cutoff: 0.3, delay: 0.1)])
+    }
+
+    /// Bursting out of hyperspace.
+    func jumpExit() {
+        enqueue([Voice(freq: 1100, sweep: -950, amp: 0.09, decay: 0.5, duration: 1.1, harmonic: 0.5)],
+                [NoiseBurst(amp: 0.35, decay: 0.8, duration: 1.8, cutoff: 0.05),
+                 NoiseBurst(amp: 0.2, decay: 0.06, duration: 0.15, cutoff: 0.5)])
+    }
+
+    /// A quick rising arpeggio, higher with each kill of a streak.
+    func streak(_ n: Int) {
+        let base: Float = 660 * pow(1.12, Float(min(n, 6) - 2))
+        let ratios: [Float] = [1, 1.25, 1.5, 2]
+        enqueue(ratios.enumerated().map { i, r in
+            Voice(freq: base * r, amp: 0.05, decay: 0.2, duration: 0.4, harmonic: 0.2, delay: Float(i) * 0.05)
+        })
+    }
+
     // MARK: Audio thread
 
     private func noise() -> Float {

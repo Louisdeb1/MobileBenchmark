@@ -12,11 +12,13 @@ struct AstralMeshes {
     var relic = 0, relicGlow = 0
     var asteroids: [Int] = []
     var ore = 0, crystal = 0, canister = 0
+    var leviathan = 0, turret = 0, missile = 0, bubble = 0
+    var debris: [Int] = []
 }
 
 /// Ship roles; each has its own hull mesh and engine layout (ship space: nose towards -Z, up +Y, metres).
 enum ShipRole: Int {
-    case player, pirate, police, trader
+    case player, pirate, police, trader, dreadnought, turret
 
     var engines: [float3] {
         switch self {
@@ -24,6 +26,8 @@ enum ShipRole: Int {
         case .pirate: return [float3(0, 0.4, 7.8), float3(-3.6, -0.4, 6.4), float3(3.6, -0.4, 6.4)]
         case .police: return [float3(-2.8, 0, 8.4), float3(2.8, 0, 8.4)]
         case .trader: return [float3(-3.5, 0, 22), float3(3.5, 0, 22), float3(0, 3.5, 22)]
+        case .dreadnought: return [float3(-12, 6, 101), float3(12, 6, 101), float3(-12, -6, 101), float3(12, -6, 101)]
+        case .turret: return []
         }
     }
 
@@ -33,6 +37,8 @@ enum ShipRole: Int {
         case .pirate: return [float3(-2.2, -0.6, -8), float3(2.2, -0.6, -8)]
         case .police: return [float3(-3.4, -0.8, -6), float3(3.4, -0.8, -6)]
         case .trader: return []
+        case .dreadnought: return []
+        case .turret: return [float3(-1.1, 0.4, -7.5), float3(1.1, 0.4, -7.5)]
         }
     }
 
@@ -42,6 +48,8 @@ enum ShipRole: Int {
         case .pirate: return 10
         case .police: return 11
         case .trader: return 26
+        case .dreadnought: return 110
+        case .turret: return 6.5
         }
     }
 
@@ -51,8 +59,48 @@ enum ShipRole: Int {
         case .pirate: return float3(1.0, 0.45, 0.25)
         case .police: return float3(0.55, 0.7, 1.0)
         case .trader: return float3(1.0, 0.8, 0.5)
+        case .dreadnought: return float3(1.0, 0.38, 0.18)
+        case .turret: return float3(1.0, 0.38, 0.18)
         }
     }
+
+    /// Size of the engine flames compared with a fighter's.
+    var flameScale: Float {
+        switch self {
+        case .dreadnought: return 5.5
+        case .trader: return 1.6
+        default: return 1
+        }
+    }
+
+    /// Armour boxes used for hits and collisions (empty: the ship is a sphere of `radius`).
+    var hullBoxes: [HullBox] {
+        switch self {
+        case .dreadnought: return LeviathanGeometry.boxes
+        default: return []
+        }
+    }
+}
+
+/// Le Léviathan, the pirate dreadnought: about 215 m from ram to nozzles.
+enum LeviathanGeometry {
+    static let boxes: [HullBox] = [
+        HullBox(center: float3(0, 0, -5), half: float3(17, 11, 72)),        // spine
+        HullBox(center: float3(0, -2, -92), half: float3(11, 8, 17)),       // ram
+        HullBox(center: float3(0, 0, 84), half: float3(22, 14, 16)),        // engine block
+        HullBox(center: float3(-22, -2, -12), half: float3(6, 8, 44)),      // sponsons
+        HullBox(center: float3(22, -2, -12), half: float3(6, 8, 44)),
+        HullBox(center: float3(0, 15, 12), half: float3(10, 5, 34)),        // superstructure
+        HullBox(center: float3(0, 26, 36), half: float3(6, 7, 9)),          // bridge
+    ]
+
+    /// Turret sockets, in ship space.
+    static let turrets: [float3] = [
+        float3(0, 15.5, -56), float3(-22, 10.5, -34), float3(22, 10.5, -34), float3(0, 18.5, 80),
+    ]
+
+    /// Missile tubes under the ram.
+    static let tubes: [float3] = [float3(-7, -8, -96), float3(7, -8, -96)]
 }
 
 enum AstralMeshFactory {
@@ -104,6 +152,15 @@ enum AstralMeshFactory {
         m.canister = reg("Conteneur") { b in
             b.addBox(center: .zero, size: float3(2.2, 2.2, 3.6), color: rgb(0x6A7078))
             b.addBox(center: .zero, size: float3(2.4, 0.4, 3.0), color: rgb(0xFFB040, emissive: 1.2))
+        }
+        m.leviathan = reg("Léviathan", leviathanHull)
+        m.turret = reg("Tourelle", turretMesh)
+        m.missile = reg("Missile", missileMesh)
+        m.bubble = reg("Bulle") { b in
+            b.addIcosphere(center: .zero, radius: float3(1, 1, 1), subdivisions: 3, color: float4(1, 1, 1, 0))
+        }
+        for v in 0..<4 {
+            m.debris.append(reg("Débris \(v)") { debrisShard(&$0, variant: v) })
         }
         return m
     }
@@ -210,6 +267,126 @@ enum AstralMeshFactory {
         }
         b.addBox(center: float3(0, 0, 19), size: float3(9, 6, 4), color: hull)
         b.addBox(center: float3(0, 4.6, 19), size: float3(0.6, 3.2, 3.0), color: dark)
+    }
+
+    /// Le Léviathan: a rusted ram-prowed dreadnought, armour plates, a stepped tower and four great nozzles.
+    static func leviathanHull(_ b: inout MeshBuilder) {
+        let rust = rgb(0x5E3A2C), dark = rgb(0x231D1B), plate = rgb(0x3E302A), red = rgb(0xA8261E)
+        let bone = rgb(0xA8988A), glow = rgb(0xFF3A1E, emissive: 2.2), amber = rgb(0xFFB060, emissive: 1.6)
+        // Spine.
+        b.addBox(center: float3(0, 0, -5), size: float3(34, 22, 144), color: rust, topColor: plate)
+        // Ram: a wedge from the spine to a cutting edge.
+        let tip = float3(0, -5, -116)
+        let face: [float3] = [float3(-17, 11, -77), float3(17, 11, -77), float3(17, -11, -77), float3(-17, -11, -77)]
+        let c = float3(0, 0, -90)
+        for i in 0..<4 {
+            b.addTriangle(tip, face[i], face[(i + 1) % 4], color: i == 0 ? plate : (i == 2 ? dark : rust), inside: c)
+        }
+        b.addBox(center: float3(0, -11.5, -96), size: float3(4, 1.2, 34), color: bone)
+        // Missile tubes glowing under the ram.
+        for t in LeviathanGeometry.tubes {
+            b.addBox(center: t + float3(0, 0, 4), size: float3(4.2, 4.2, 10), color: dark)
+            b.addBox(center: t, size: float3(3, 3, 0.6), color: glow)
+        }
+        // Armoured sponsons along the flanks, with a red war stripe.
+        for s: Float in [-1, 1] {
+            b.addBox(center: float3(22 * s, -2, -12), size: float3(12, 16, 88), color: plate, topColor: rust)
+            b.addBox(center: float3(28.3 * s, 1, -12), size: float3(0.6, 3, 80), color: red)
+            for k in 0..<6 {
+                let z = Float(k) * 15 - 50
+                b.addBox(center: float3(28.4 * s, -6, z), size: float3(0.8, 1.2, 1.2), color: amber)
+            }
+            // Slanted armour skirts.
+            b.transform = float4x4(translation: float3(25 * s, -10, -12)) * float4x4.rotationZ(0.5 * s)
+            b.addBox(center: .zero, size: float3(10, 1.6, 84), color: dark)
+            b.transform = .identity
+            // Broadside spikes.
+            for k in 0..<4 {
+                let z = Float(k) * 26 - 50
+                b.transform = float4x4(translation: float3(28 * s, 3, z)) * float4x4.rotationZ(-1.2 * s)
+                b.addCylinder(base: .zero, height: 9, r0: 1.4, r1: 0.1, segments: 5, color: bone)
+                b.transform = .identity
+            }
+        }
+        // Ribs across the deck.
+        for k in 0..<7 {
+            let z = Float(k) * 18 - 70
+            b.addBox(center: float3(0, 11.6, z), size: float3(36, 1.8, 3), color: dark)
+        }
+        // Stepped superstructure and the bridge tower.
+        b.addBox(center: float3(0, 15, 12), size: float3(20, 10, 68), color: plate, topColor: rust)
+        b.addBox(center: float3(0, 22, 30), size: float3(15, 6, 28), color: rust)
+        b.addBox(center: float3(0, 26, 36), size: float3(12, 14, 18), color: plate, topColor: dark)
+        b.addBox(center: float3(0, 29, 26.8), size: float3(10, 1.8, 0.6), color: amber)
+        b.addBox(center: float3(0, 25, 26.8), size: float3(8, 1.2, 0.6), color: amber)
+        b.addCylinder(base: float3(0, 33, 40), height: 22, r0: 1.2, r1: 0.2, segments: 6, color: bone)
+        b.addCylinder(base: float3(4, 33, 42), height: 12, r0: 0.8, r1: 0.1, segments: 6, color: bone)
+        b.addBox(center: float3(0, 55.5, 40), size: float3(1.6, 1.6, 1.6), color: glow)
+        // Turret sockets.
+        for t in LeviathanGeometry.turrets {
+            b.addCylinder(base: t - float3(0, 4.5, 0), height: 2.5, r0: 6.5, r1: 5.5, segments: 12, color: dark)
+        }
+        // Engine block and four great nozzles.
+        b.addBox(center: float3(0, 0, 84), size: float3(44, 28, 32), color: plate, topColor: rust)
+        b.addBox(center: float3(0, 14.5, 84), size: float3(46, 1.2, 30), color: red)
+        for e in ShipRole.dreadnought.engines {
+            b.transform = float4x4(translation: e) * float4x4.rotationX(.pi / 2)
+            b.addCylinder(base: float3(0, -8, 0), height: 8, r0: 5.2, r1: 6.4, segments: 14, color: dark)
+            b.addCylinder(base: float3(0, -0.6, 0), height: 0.8, r0: 6.6, r1: 4.6, segments: 14, color: rgb(0x120E0C))
+            b.transform = .identity
+        }
+        // Dorsal blade on the engine block.
+        b.addTriangle(float3(0, 14, 70), float3(0, 34, 96), float3(0, 14, 100), color: red, inside: float3(2, 20, 88))
+        b.addTriangle(float3(0, 14, 70), float3(0, 34, 96), float3(0, 14, 100), color: red, inside: float3(-2, 20, 88))
+        // Hangar mouth under the hull.
+        b.addBox(center: float3(0, -11.4, -30), size: float3(16, 0.6, 26), color: glow)
+    }
+
+    /// A twin-barrelled ball turret (barrels along -Z).
+    static func turretMesh(_ b: inout MeshBuilder) {
+        let hull = rgb(0x4A3A32), dark = rgb(0x1E1A18), eye = rgb(0xFF2A1A, emissive: 2.4)
+        b.addIcosphere(center: .zero, radius: float3(4.6, 3.6, 4.6), subdivisions: 1, color: hull, colorVariation: 0.06)
+        b.addBox(center: float3(0, -2.6, 0), size: float3(7, 1.6, 7), color: dark)
+        for s: Float in [-1, 1] {
+            b.transform = float4x4(translation: float3(1.1 * s, 0.4, -2)) * float4x4.rotationX(-.pi / 2)
+            b.addCylinder(base: .zero, height: 6.5, r0: 0.55, r1: 0.45, segments: 8, color: dark)
+            b.transform = .identity
+        }
+        b.addBox(center: float3(0, 1.4, -4.1), size: float3(1.6, 0.7, 0.5), color: eye)
+    }
+
+    /// A missile: slim body along -Z, cruciform fins, a red seeker band.
+    static func missileMesh(_ b: inout MeshBuilder) {
+        let body = rgb(0xD8D4CC), dark = rgb(0x3A3634), band = rgb(0xFF4030, emissive: 1.4)
+        b.transform = float4x4.rotationX(-.pi / 2)
+        b.addCylinder(base: float3(0, -2.2, 0), height: 3.6, r0: 0.32, r1: 0.32, segments: 8, color: body)
+        b.addCylinder(base: float3(0, 1.4, 0), height: 1.1, r0: 0.32, r1: 0.02, segments: 8, color: dark)
+        b.addCylinder(base: float3(0, 0.9, 0), height: 0.3, r0: 0.34, r1: 0.34, segments: 8, color: band)
+        b.transform = .identity
+        for k in 0..<4 {
+            let a = Float(k) * .pi / 2
+            b.transform = float4x4.rotationZ(a)
+            b.addTriangle(float3(0.3, 0, 1.0), float3(1.1, 0, 2.2), float3(0.3, 0, 2.2), color: dark, inside: float3(0.4, 0.3, 1.8))
+            b.addTriangle(float3(0.3, 0, 1.0), float3(1.1, 0, 2.2), float3(0.3, 0, 2.2), color: dark, inside: float3(0.4, -0.3, 1.8))
+            b.transform = .identity
+        }
+    }
+
+    /// A torn hull plate with a glowing edge, for explosions.
+    static func debrisShard(_ b: inout MeshBuilder, variant v: Int) {
+        var rng = SeededRandom(seed: UInt64(400 + v * 37))
+        let metal = rgb(0x7A706A), dark = rgb(0x2E2826), hot = rgb(0xFF6A24, emissive: 1.8)
+        let w = rng.float(1.6, 3.0), h = rng.float(1.2, 2.4)
+        b.addBox(center: .zero, size: float3(w, 0.25, h), color: metal, topColor: dark)
+        b.transform = float4x4(translation: float3(w * 0.5, 0, 0)) * float4x4.rotationZ(rng.float(0.4, 1.1))
+        b.addBox(center: float3(w * 0.3, 0, 0), size: float3(w * 0.6, 0.22, h * 0.8), color: dark)
+        b.transform = .identity
+        b.addBox(center: float3(-w * 0.25, 0.3, h * 0.15), size: float3(0.3, 0.3, h * 1.3), color: metal)
+        b.addBox(center: float3(-w * 0.5, 0, 0), size: float3(0.14, 0.3, h * 0.9), color: hot)
+        if v % 2 == 1 {
+            b.addTriangle(float3(0, 0.1, h * 0.5), float3(w * 0.4, 0.1, h * 0.5 + 1.2), float3(-w * 0.3, 0.1, h * 0.5), color: metal,
+                          inside: float3(0, -1, h * 0.4))
+        }
     }
 
     // MARK: Stations

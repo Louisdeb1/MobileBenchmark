@@ -21,6 +21,7 @@ extension AstralGame {
         npcs.removeAll()
         bolts.removeAll()
         loot.removeAll()
+        clearWeapons()
         audio.confirm()
         let begin = { [weak self] in
             guard let self, let sys = self.system else { return }
@@ -110,6 +111,7 @@ extension AstralGame {
         npcs.removeAll()
         bolts.removeAll()
         loot.removeAll()
+        clearWeapons()
         var s = save.lastStation.first ?? 0
         var st = save.lastStation.count > 1 ? save.lastStation[1] : 0
         if !Galaxy.systems.indices.contains(s) || !Galaxy.systems[s].stations.indices.contains(st) {
@@ -160,6 +162,11 @@ extension AstralGame {
         player.velocity = .zero
         player.shield = player.maxShield
         bolts.removeAll()
+        missiles.removeAll()
+        lockShip = nil
+        lockProgress = 0
+        missileWarningActive = false
+        hud.callout = nil
         npcs.removeAll { $0.faction == .pirate && $0.missionID == nil }
         hud.toast = nil
         toastQueue.removeAll()
@@ -184,10 +191,16 @@ extension AstralGame {
         save.marketTime[key] = save.playTime
         hud.notice = nil
         completeContracts(at: i, sys: sys)
+        if missileCount < Self.missileCapacity {
+            save.missileStock = Self.missileCapacity
+            let line = "Soute à missiles rechargée : \(Self.missileCapacity) missiles.".frenchSpacing
+            hud.notice = [hud.notice, line].compactMap { $0 }.joined(separator: "\n")
+        }
         learnRumor(sys)
         let active = Set(save.missions.map(\.title))
+        let leviathanGone = save.leviathanDefeated ?? false
         stationOffers = Contracts.offers(system: sys.index, station: i, visit: save.visits[key] ?? 0, cargo: stats.cargo)
-            .filter { !active.contains($0.title) }
+            .filter { !active.contains($0.title) && !(leviathanGone && $0.targetName == Contracts.leviathanName) }
         refreshStation()
         hud.overlay = .station
         storeSave()
@@ -394,13 +407,14 @@ extension AstralGame {
 
     func endingSummary() -> String {
         let visited = Set(save.visited).count
-        let lines = [
+        var lines = [
             "Temps de vol : \(formatDuration(save.playTime))",
             "Systèmes visités : \(visited) sur \(Galaxy.systems.count)",
             "Pirates abattus : \(save.kills)",
             "Crédits gagnés : \(formatCredits(save.earned))",
             "Remorquages : \(save.deaths)",
         ]
+        if save.leviathanDefeated ?? false { lines.append("Le Léviathan : envoyé par le fond") }
         return lines.joined(separator: "\n").frenchSpacing
     }
 
@@ -509,6 +523,8 @@ extension AstralGame {
         guard hud.overlay == .none else {
             set(\.markers, [])
             set(\.prompt, nil)
+            set(\.missileWarning, false)
+            set(\.boss, nil)
             return
         }
         let speed = cruiseState == 2 ? cruiseSpeed : player.speed
@@ -525,6 +541,12 @@ extension AstralGame {
         set(\.autopilot, autopilot)
         set(\.hostiles, hostileNear)
         set(\.prompt, dockingStation == nil ? currentPrompt : nil)
+        set(\.missiles, missileCount)
+        set(\.lockState, lockShip == nil ? 0 : (lockProgress >= 1 ? 2 : 1))
+        set(\.missileWarning, missileWarningActive)
+        set(\.hitMarker, (Double(hitMarker) * 10).rounded() / 10)
+        set(\.killMarker, (Double(killMarker) * 10).rounded() / 10)
+        set(\.boss, bossInfo())
 
         let nav = navTarget(sys: sys)
         if let nav {
@@ -542,19 +564,20 @@ extension AstralGame {
         var markers: [HUDMarker] = []
         let cam = r.camera.position
         let size = viewSize
-        func add(_ id: String, _ kind: HUDMarker.Kind, _ pos: double3, _ label: String, health: Double = -1, offscreen: Bool) {
+        func add(_ id: String, _ kind: HUDMarker.Kind, _ pos: double3, _ label: String, health: Double = -1, lock: Double = -1,
+                 offscreen: Bool) {
             let rel = f3(pos - cam)
             let dist = simd_length(pos - player.position)
             if let p = r.project(rel, size: size), p.x > 24, p.x < size.width - 24, p.y > 24, p.y < size.height - 24 {
                 markers.append(HUDMarker(id: id, kind: kind, x: p.x, y: p.y, onScreen: true, angle: 0, label: label,
-                                         distance: formatDistance(dist), health: health))
+                                         distance: formatDistance(dist), health: health, lock: lock))
             } else if offscreen {
                 let dir = r.screenDirection(rel)
                 let cx = size.width / 2, cy = size.height / 2
                 let x = cx + CGFloat(dir.x) * (cx - 70)
                 let y = cy + CGFloat(dir.y) * (cy - 80)
                 markers.append(HUDMarker(id: id, kind: kind, x: x, y: y, onScreen: false, angle: Double(atan2(dir.y, dir.x)),
-                                         label: label, distance: formatDistance(dist), health: health))
+                                         label: label, distance: formatDistance(dist), health: health, lock: lock))
             }
         }
         if let nav { add("nav", .target, nav.position, nav.name, offscreen: true) }
@@ -586,7 +609,8 @@ extension AstralGame {
             if simd_length(s.position - player.position) > 8000 || hostiles >= 8 { continue }
             hostiles += 1
             let health = Double((s.hull + s.shield) / max(s.maxHull + s.maxShield, 1))
-            add("h\(k)", .hostile, s.position, s.leader ? s.name : "", health: health, offscreen: true)
+            let lock: Double = s === lockShip ? (Double(lockProgress) * 20).rounded() / 20 : -1
+            add("h\(k)", .hostile, s.position, s.leader ? s.name : "", health: health, lock: lock, offscreen: true)
         }
         var shown = 0
         for (k, l) in loot.enumerated() where shown < 12 && simd_length(l.position - player.position) < 1500 {
@@ -640,6 +664,7 @@ extension AstralGame {
         npcs.removeAll()
         bolts.removeAll()
         loot.removeAll()
+        clearWeapons()
         hud.station = nil
         hud.overlay = .title
     }

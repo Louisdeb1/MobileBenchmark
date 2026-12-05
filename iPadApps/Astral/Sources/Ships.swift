@@ -53,6 +53,13 @@ final class Ship {
     var bounty = 0
     var leader = false
 
+    // Capital ships and their turrets.
+    var invulnerable = false
+    weak var mount: Ship?           // the hull a turret is bolted to
+    var mountOffset = float3.zero   // turret position in the mount's ship space
+    var weaponTimer: Float = 3
+    var escortTimer: Float = 30
+
     init(role: ShipRole, faction: Faction, name: String, position: double3, orientation: simd_quatf) {
         self.role = role
         self.faction = faction
@@ -122,6 +129,104 @@ final class Ship {
         gunSide = (gunSide + 1) % guns.count
         return worldPoint(guns[gunSide])
     }
+
+    // MARK: Hit tests
+
+    /// Where along the segment a→b (0…1) a shot first touches the hull, if it does.
+    /// Small ships are spheres; capital ships use their armour boxes.
+    func hitEntry(from a: double3, to b: double3, pad: Double = 0) -> Double? {
+        let boxes = role.hullBoxes
+        if boxes.isEmpty {
+            let sd = segmentDistance(position, a, b)
+            return sd.distance < Double(radius) + pad ? sd.t : nil
+        }
+        let inv = orientation.inverse
+        let la = inv.act(f3(a - position))
+        let lb = inv.act(f3(b - position))
+        let d = lb - la
+        let grow = Float(pad)
+        var best: Float?
+        for box in boxes {
+            let o = la - box.center
+            let h = box.half + float3(repeating: grow)
+            var t0: Float = 0
+            var t1: Float = 1
+            var hit = true
+            for k in 0..<3 {
+                if abs(d[k]) < 1e-6 {
+                    if abs(o[k]) > h[k] { hit = false; break }
+                } else {
+                    var ta = (-h[k] - o[k]) / d[k]
+                    var tb = (h[k] - o[k]) / d[k]
+                    if ta > tb { swap(&ta, &tb) }
+                    t0 = max(t0, ta)
+                    t1 = min(t1, tb)
+                    if t0 > t1 { hit = false; break }
+                }
+            }
+            if hit, best.map({ t0 < $0 }) ?? true { best = t0 }
+        }
+        return best.map { Double($0) }
+    }
+
+    /// Distance from a point to the hull surface (negative inside).
+    func surfaceDistance(to p: double3) -> Double {
+        let boxes = role.hullBoxes
+        if boxes.isEmpty { return simd_length(p - position) - Double(radius) }
+        let local = orientation.inverse.act(f3(p - position))
+        var best = Float.greatestFiniteMagnitude
+        for box in boxes {
+            let q = simd_abs(local - box.center) - box.half
+            let outside = simd_length(simd_max(q, float3.zero))
+            let inside = min(max(q.x, max(q.y, q.z)), 0)
+            best = min(best, outside + inside)
+        }
+        return Double(best)
+    }
+
+    /// Push-out of a sphere (centre p, radius r) from the hull boxes, in world space.
+    func hullContact(_ p: double3, radius r: Float) -> (normal: float3, depth: Float)? {
+        let boxes = role.hullBoxes
+        guard !boxes.isEmpty else { return nil }
+        let local = orientation.inverse.act(f3(p - position))
+        var best: (normal: float3, depth: Float)?
+        for box in boxes {
+            let rel = local - box.center
+            let clamped = simd_min(simd_max(rel, -box.half), box.half)
+            let diff = rel - clamped
+            let dist = simd_length(diff)
+            var n: float3
+            var depth: Float
+            if dist > 1e-4 {
+                if dist >= r { continue }
+                n = diff / dist
+                depth = r - dist
+            } else {
+                // Centre inside the box: leave through the nearest face.
+                let q = box.half - simd_abs(rel)
+                if q.x < q.y && q.x < q.z {
+                    n = float3(rel.x >= 0 ? 1 : -1, 0, 0)
+                    depth = q.x + r
+                } else if q.y < q.z {
+                    n = float3(0, rel.y >= 0 ? 1 : -1, 0)
+                    depth = q.y + r
+                } else {
+                    n = float3(0, 0, rel.z >= 0 ? 1 : -1)
+                    depth = q.z + r
+                }
+            }
+            if let cur = best, cur.depth >= depth { continue }
+            best = (n, depth)
+        }
+        guard let b = best else { return nil }
+        return (orientation.act(b.normal), b.depth)
+    }
+}
+
+/// An armour box of a capital ship, in ship space (metres).
+struct HullBox {
+    var center: float3
+    var half: float3
 }
 
 /// Inputs of the player's flight for one frame.
@@ -176,6 +281,47 @@ struct Bolt {
     var damage: Float
     var faction: Faction
     var color: float3
+}
+
+/// A guided missile. Player missiles chase a locked ship (or fly straight); pirate ones chase the player.
+struct Missile {
+    var position: double3
+    var velocity: float3
+    var target: Ship?
+    var targetsPlayer: Bool
+    var faction: Faction
+    var damage: Float
+    var life: Float
+    var topSpeed: Float
+    var turnRate: Float
+    var age: Float = 0
+    var smokeTimer: Float = 0
+}
+
+/// A tumbling hull fragment thrown out by an explosion.
+struct Debris {
+    var position: double3
+    var velocity: float3
+    var axis: float3
+    var spin: Float
+    var angle: Float
+    var scale: Float
+    var life: Float
+    var variant: Int
+    var burning: Bool
+    var smokeTimer: Float = 0
+}
+
+/// A dying capital ship: chained explosions along the hull, then the final blast.
+struct Wreck {
+    var position: double3
+    var velocity: float3
+    var orientation: simd_quatf
+    var spinAxis: float3
+    var role: ShipRole
+    var timer: Float = 0
+    var duration: Float
+    var nextBlast: Float = 0
 }
 
 /// Floating cargo: ore from asteroids, canisters from wrecks.

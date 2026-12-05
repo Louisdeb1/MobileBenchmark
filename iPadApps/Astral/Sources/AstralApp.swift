@@ -55,6 +55,7 @@ struct RootView: View {
             "autopilot": [.keyT],
             "map": [.keyM, .tab],
             "pause": [.escape, .keyP],
+            "missile": [.keyX],
         ]
         game.input.padBindings = [
             "fire": ["rt"],
@@ -68,6 +69,7 @@ struct RootView: View {
             "autopilot": ["x"],
             "map": ["b"],
             "pause": ["menu"],
+            "missile": ["r3"],
         ]
     }
 }

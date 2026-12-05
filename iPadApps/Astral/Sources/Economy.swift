@@ -217,6 +217,9 @@ struct Mission: Codable, Identifiable, Equatable {
 }
 
 enum Contracts {
+    /// The pirate dreadnought guarding the Lanterne; its bounty is offered there and at military stations.
+    static let leviathanName = "Le Léviathan"
+
     static let pirateNames = [
         "Vasco Ferraille", "la Hyène", "Margot Six-Doigts", "Capitaine Rouille", "les Frères Sorbier",
         "Bec-de-Lièvre", "Ysolde la Grise", "Tonnerre Mauduit", "la Veuve de Scorie", "Anselme Crochet",
@@ -284,6 +287,20 @@ enum Contracts {
             result.append(Mission(kind: .bounty, title: "Prime : \(name)",
                                   detail: "Repéré près de \(body.name) avec \(wing) ailiers. La prime est versée dès la destruction de son vaisseau.",
                                   reward: reward, system: system, quantity: wing, location: [p.x, p.y, p.z], targetName: name))
+        }
+
+        // Le Léviathan, near Fanal in the Lanterne: offered at the Lanterne's honest outpost and at military stations.
+        if (system == Galaxy.lanterne && here.kind != .pirate) || here.kind == .military {
+            let lanterne = Galaxy.systems[Galaxy.lanterne]
+            if let b = lanterne.bodies.firstIndex(where: { $0.ring != nil }) {
+                let body = lanterne.bodies[b]
+                let center = StarSystem(index: Galaxy.lanterne).bodyPos[b]
+                let p = center + simd_normalize(double3(0.6, 0.12, -0.8)) * body.radius * 4.2
+                result.append(Mission(kind: .bounty, title: "Prime : \(leviathanName)",
+                                      detail: "Le cuirassé pirate qui garde la Lanterne rôde près de \(body.name). Quatre tourelles alimentent son bouclier : détruisez-les, puis la coque.",
+                                      reward: 24_000, system: Galaxy.lanterne, quantity: 0, location: [p.x, p.y, p.z],
+                                      targetName: leviathanName))
+            }
         }
         return result
     }

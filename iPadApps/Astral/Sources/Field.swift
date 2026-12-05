@@ -131,13 +131,15 @@ struct Particle {
     var intensity: Float
     var shape: SpriteShape
     var drag: Float
+    /// Fixed streak vector (engine trails); zero lets streaks follow their velocity.
+    var stretch = float3.zero
 }
 
 /// CPU particles (explosions, sparks, engine trails), drawn as additive sprites.
 final class ParticleSystem {
     private(set) var items: [Particle] = []
     private var rng = SeededRandom(seed: 99)
-    static let cap = 2500
+    static let cap = 4000
 
     func clear() { items.removeAll() }
 
@@ -215,6 +217,12 @@ final class ParticleSystem {
         }
     }
 
+    /// An expanding ring of light (shock waves, jump exits).
+    func shockRing(at p: double3, velocity: float3 = .zero, size: Float, grow: Float, color: float3, intensity: Float, life: Float = 0.7) {
+        add(Particle(position: p, velocity: velocity, life: life, maxLife: life, size: size, grow: grow, color: color,
+                     intensity: intensity, shape: .ring, drag: 0))
+    }
+
     func trail(at p: double3, velocity: float3, color: float3, size: Float, intensity: Float) {
         add(Particle(position: p, velocity: velocity, life: 0.5, maxLife: 0.5, size: size, grow: size * 1.5,
                      color: color, intensity: intensity, shape: .dot, drag: 0))
@@ -226,7 +234,11 @@ final class ParticleSystem {
             let k = p.life / p.maxLife
             let fade = p.shape == .ring ? k : k * k * (3 - 2 * k)
             var axis = float4(0, 0, 0, p.shape.rawValue)
-            if p.shape == .streak { axis = float4(p.velocity * 0.04, p.shape.rawValue) }
+            if p.stretch != .zero {
+                axis = float4(p.stretch, p.shape.rawValue)
+            } else if p.shape == .streak {
+                axis = float4(p.velocity * 0.04, p.shape.rawValue)
+            }
             sprites.append(SpriteInstance(posSize: float4(rel, p.size), color: float4(p.color, p.intensity * fade), axis: axis))
         }
     }

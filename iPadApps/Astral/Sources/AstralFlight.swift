@@ -107,6 +107,7 @@ extension AstralGame {
         previousPosition = player.position
         gateCooldown = max(0, gateCooldown - dt)
         fireCooldown = max(0, fireCooldown - dt)
+        missileCooldown = max(0, missileCooldown - dt)
         hurt = max(0, hurt - dt * 1.5)
 
         if input.consume("cruise") { toggleCruise(sys: sys) }
@@ -177,6 +178,10 @@ extension AstralGame {
         if hud.overlay != .none { return }
 
         if input.isHeld("fire") && !cruising { fireLaser() }
+        updateLock(dt: dt, active: !cruising)
+        if input.consume("missile") {
+            if cruising { audio.deny() } else { launchPlayerMissile() }
+        }
         updateInteractions(dt: dt, sys: sys, nav: nav)
 
         let hullRatio = player.hull / max(player.maxHull, 1)
@@ -388,6 +393,12 @@ extension AstralGame {
         for i in sys.def.gates.indices where simd_length_squared(player.position - sys.gatePos[i]) < 1500 * 1500 {
             torusCollide(center: sys.gatePos[i], axis: d3(sys.gateAxis[i]), ring: Double(GateGeometry.radius), tube: Double(GateGeometry.tube))
         }
+        for s in npcs where s.alive && !s.role.hullBoxes.isEmpty {
+            if simd_length_squared(player.position - s.position) > 260 * 260 { continue }
+            if let contact = s.hullContact(player.position, radius: player.radius) {
+                impact(normal: d3(contact.normal), depth: Double(contact.depth))
+            }
+        }
         for a in field.asteroids {
             let v = player.position - a.position
             let dist = simd_length(v)
@@ -442,7 +453,7 @@ extension AstralGame {
     // MARK: Damage and death
 
     func damagePlayer(_ amount: Float, cause: String) {
-        guard player.alive, amount > 0 else { return }
+        guard player.alive, amount > 0, !ShotMode.isActive else { return }
         let shielded = player.shield > 0
         let dead = player.takeDamage(amount)
         if shielded && player.shield > 0 {
@@ -543,13 +554,17 @@ extension AstralGame {
         jumpTimer += dt
         let tint = float3(0.55, 0.8, 1.0)
         if let t0 = jumpInstalledAt {
+            // Out of the tunnel: the exit flash fades and the streaks thin out.
             let k = min((jumpTimer - t0) / 1.8, 1)
-            r.flash = tint * (2.5 * (1 - k) * (1 - k))
+            let fadeOut = (1 - k) * (1 - k)
+            jumpWarp = fadeOut
+            r.flash = tint * (2.5 * fadeOut * (1 - k))
             player.velocity = player.forward * (2000 * (1 - k) + 250 * k)
             player.position += d3(player.velocity * dt)
             player.engine = 1.2 - k * 0.6
             if k >= 1 {
                 r.flash = .zero
+                jumpWarp = 0
                 jumpInstalledAt = nil
                 hud.overlay = .none
                 if let t = jumpTarget {
@@ -568,11 +583,14 @@ extension AstralGame {
                 storeSave()
             }
         } else {
+            // Into the tunnel: streaks gather, the view widens and shakes.
             let k = min(jumpTimer / 1.6, 1)
+            jumpWarp = 0.12 + 0.88 * k * k
             player.velocity = player.forward * (300 + 25_000 * k * k)
             player.position += d3(player.velocity * dt)
             player.engine = 1.5
-            r.flash = tint * (k * k * 2.5)
+            r.flash = tint * (k * k * k * 0.3)
+            shake = max(shake, 0.1 + 0.25 * k)
             if jumpTimer > 1.6, let baked = jumpBaked { arriveFromJump(baked) }
         }
     }
@@ -593,6 +611,13 @@ extension AstralGame {
         throttleSet = 0.3
         if navKind != 4 { navKind = -1 }
         save.system = sys.index
+        // Burst out of hyperspace: a white flash, a ring of light and a thump.
+        renderer?.flash = float3(0.55, 0.8, 1.0) * 2.5
+        jumpWarp = 1
+        particles.shockRing(at: player.position + d3(axis * 450), size: 30, grow: 900, color: float3(0.55, 0.8, 1.0),
+                            intensity: 2.5, life: 1.0)
+        shake = 1.0
+        audio.jumpExit()
     }
 
     // MARK: Interactions

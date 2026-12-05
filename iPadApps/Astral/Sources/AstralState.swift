@@ -27,6 +27,27 @@ struct HUDMarker: Identifiable, Equatable {
     var label: String
     var distance: String
     var health: Double
+    /// Missile lock on this target: -1 none, 0…1 acquiring, 1 locked.
+    var lock: Double = -1
+}
+
+/// The capital ship's health bar at the top of the screen.
+struct BossInfo: Equatable {
+    var name: String
+    var hull: Double
+    var shield: Double
+    var shielded: Bool
+    var turrets: Int
+    var turretsMax: Int
+}
+
+/// A big centred word: kills, streaks, shield down.
+struct AstralCallout: Equatable {
+    enum Tone { case neutral, gold, danger, cool }
+    var id: Int
+    var title: String
+    var detail: String?
+    var tone: Tone
 }
 
 struct RadarDot: Identifiable, Equatable {
@@ -155,6 +176,14 @@ final class AstralHUDState: ObservableObject {
     @Published var hostiles = 0
     @Published var jumpTarget = ""
 
+    @Published var missiles = 8
+    @Published var lockState = 0            // 0 none, 1 acquiring, 2 locked
+    @Published var missileWarning = false
+    @Published var boss: BossInfo?
+    @Published var callout: AstralCallout?
+    @Published var hitMarker: Double = 0
+    @Published var killMarker: Double = 0
+
     @Published var station: StationInfo?
     @Published var notice: String?
     @Published var map: MapInfo?
@@ -224,6 +253,9 @@ struct AstralSave: Codable {
     var navKind = -1
     var navIndex = 0
     var ended = false
+    // Added after release: optional so older saves still load.
+    var missileStock: Int?
+    var leviathanDefeated: Bool?
 
     static var url: URL? {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("astral-sauvegarde.json")

@@ -3,6 +3,7 @@ name: iPad screenshots (simulator)
 # Runs Tracé and Prisme in an iPad simulator: screenshots of each, plus Tracé's level check
 # (every sheet's reference solution must win with three stars through the real game code)
 # and the finger tests (Tracé: a simulated touch solves the first sheet; Prisme: the thumbs play a round).
+# Astral is run on demand (apps: Astral): a station, the battle against Le Léviathan and the hyperspace tunnel.
 
 on:
   push:
@@ -33,7 +34,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ipad-shots-${{ github.ref }}
+  group: ipad-shots-${{ github.ref }}-${{ inputs.apps || 'Trace Prisme' }}
   cancel-in-progress: true
 
 jobs:
@@ -91,6 +92,7 @@ jobs:
             case "$app" in
               Trace) bundle=com.louis.trace; list="1 2 3 4" ;;
               Prisme) bundle=com.louis.prisme; list="1 2 3" ;;
+              Astral) bundle=com.louis.astral; list="1 4 5" ;;
               *) echo "Unknown app $app"; continue ;;
             esac
             echo "::group::$app"

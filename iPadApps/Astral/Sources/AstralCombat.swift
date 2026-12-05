@@ -25,7 +25,7 @@ extension AstralGame {
     private func assistedAim(from muzzle: double3) -> float3? {
         var best: (score: Float, dir: float3)?
         let fwd = player.forward
-        for s in npcs where s.alive && s.faction.hostile(to: .player) {
+        for s in npcs where s.alive && s.faction.hostile(to: .player) && !s.invulnerable {
             let rel = f3(s.position - muzzle)
             let d = simd_length(rel)
             if d > 2600 || d < 1 { continue }
@@ -50,6 +50,10 @@ extension AstralGame {
             s.maxHull = 110; s.maxShield = 80; s.maxSpeed = 250; s.turnRate = 1.2; s.damage = 8; s.fireInterval = 0.38
         case .trader:
             s.maxHull = 260; s.maxShield = 60; s.maxSpeed = 140; s.turnRate = 0.4; s.damage = 0; s.fireInterval = 10
+        case .dreadnought:
+            s.maxHull = 2600; s.maxShield = 700; s.maxSpeed = 55; s.turnRate = 0.1; s.damage = 0; s.fireInterval = 10
+        case .turret:
+            s.maxHull = 150; s.maxShield = 70; s.maxSpeed = 0; s.turnRate = 1.5; s.damage = 9; s.fireInterval = 0.5
         case .player:
             break
         }
@@ -67,17 +71,18 @@ extension AstralGame {
         return (npcs[t].position, npcs[t].velocity)
     }
 
-    private func fly(_ s: Ship, toward dir: float3, throttle: Float, dt: Float) {
+    func fly(_ s: Ship, toward dir: float3, throttle: Float, dt: Float) {
         s.steer(toward: dir, dt: dt, rate: s.turnRate)
         var dv = s.forward * (s.maxSpeed * throttle) - s.velocity
-        let maxDv = 90 * dt
+        let accel: Float = s.role == .dreadnought ? 14 : 90
+        let maxDv = accel * dt
         let l = simd_length(dv)
         if l > maxDv { dv *= maxDv / l }
         s.velocity += dv
         s.engine += (throttle - s.engine) * damp(4, dt)
     }
 
-    private func npcFire(_ s: Ship, at targetPos: double3, targetVelocity: float3) {
+    func npcFire(_ s: Ship, at targetPos: double3, targetVelocity: float3) {
         guard s.fireCooldown <= 0, !s.role.guns.isEmpty else { return }
         let muzzle = s.nextMuzzle()
         let rel = f3(targetPos - muzzle)
@@ -100,8 +105,23 @@ extension AstralGame {
             s.fireCooldown = max(0, s.fireCooldown - dt)
             s.regenerate(dt: dt, rate: 5)
             s.timer -= dt
+            if s.role == .turret {
+                if let m = s.mount, m.alive {
+                    thinkTurret(s, mount: m, dt: dt, playerActive: playerActive)
+                } else {
+                    // Its ship is gone: the turret goes up with it.
+                    s.alive = false
+                    particles.explosion(at: s.position, velocity: s.velocity, scale: 1.2)
+                }
+                continue
+            }
             switch s.faction {
-            case .pirate: thinkPirate(s, dt: dt, playerActive: playerActive)
+            case .pirate:
+                if s.role == .dreadnought {
+                    thinkBoss(s, dt: dt, playerActive: playerActive)
+                } else {
+                    thinkPirate(s, dt: dt, playerActive: playerActive)
+                }
             case .police: thinkPolice(s, dt: dt)
             default: thinkTrader(s, dt: dt)
             }
@@ -227,9 +247,27 @@ extension AstralGame {
                 }
             }
             if !hit {
+                // The first hull along the bolt's path takes the hit (a turret before the dreadnought behind it).
+                var struck: Ship?
+                var first = Double.greatestFiniteMagnitude
                 for s in npcs where s.alive && b.faction.hostile(to: s.faction) {
-                    if segmentDistance(s.position, from, b.position).distance < Double(s.radius) {
-                        hitNPC(s, damage: b.damage, by: b.faction, at: b.position)
+                    if let t = s.hitEntry(from: from, to: b.position), t < first {
+                        first = t
+                        struck = s
+                    }
+                }
+                if let s = struck {
+                    hitNPC(s, damage: b.damage, by: b.faction, at: from + (b.position - from) * first)
+                    hit = true
+                }
+            }
+            if !hit && b.faction == .player {
+                // Pirate missiles can be shot down.
+                for k in missiles.indices where missiles[k].targetsPlayer && missiles[k].life > 0 {
+                    if segmentDistance(missiles[k].position, from, b.position).distance < 6 {
+                        missiles[k].life = 0
+                        particles.sparks(at: missiles[k].position, color: float3(1.0, 0.8, 0.5), count: 12, speed: 90)
+                        callout("MISSILE ABATTU", tone: .cool)
                         hit = true
                         break
                     }
@@ -256,26 +294,63 @@ extension AstralGame {
         }
     }
 
-    private func hitNPC(_ s: Ship, damage: Float, by faction: Faction, at p: double3) {
+    func hitNPC(_ s: Ship, damage: Float, by faction: Faction, at p: double3) {
+        if s.invulnerable {
+            // The dreadnought's turret-fed shield shrugs everything off.
+            s.hitFlash = 1
+            s.sinceHit = 0
+            particles.sparks(at: p, color: float3(0.45, 0.75, 1.0), count: 6, speed: 60)
+            if faction == .player {
+                audio.shieldDeflect()
+                if !bossHintShown {
+                    bossHintShown = true
+                    showToast("Bouclier impénétrable", "Détruisez d'abord ses quatre tourelles : elles alimentent le bouclier.",
+                              symbol: "shield.lefthalf.filled", tone: .warning)
+                }
+            }
+            return
+        }
         let shielded = s.shield > 0
         particles.sparks(at: p, color: shielded ? float3(0.4, 0.7, 1.0) : float3(1.0, 0.6, 0.3), count: 8, speed: 70)
         if faction == .player {
             audio.impact()
+            hitMarker = 1
             if s.faction == .pirate { s.target = -1 }
         }
         if s.takeDamage(damage) { destroyNPC(s, byPlayer: faction == .player) }
     }
 
-    private func destroyNPC(_ s: Ship, byPlayer: Bool) {
-        let big = s.role == .trader || s.leader
-        particles.explosion(at: s.position, velocity: s.velocity * 0.4, scale: big ? 2.4 : 1.4)
+    func destroyNPC(_ s: Ship, byPlayer: Bool) {
         let heard = Float(simd_length(s.position - (renderer?.camera.position ?? player.position)))
-        audio.explosion(big: big, volume: max(0.2, 1 - heard / 6000))
+        switch s.role {
+        case .dreadnought:
+            startWreck(s)
+            save.leviathanDefeated = true
+        case .turret:
+            particles.explosion(at: s.position, velocity: s.velocity, scale: 1.6)
+            particles.shockRing(at: s.position, size: 4, grow: 140, color: float3(1.0, 0.7, 0.4), intensity: 2)
+            spawnDebris(at: s.position, velocity: s.velocity, count: 4, scale: 1.2)
+            audio.explosion(big: false, volume: max(0.2, 1 - heard / 6000))
+        default:
+            let big = s.role == .trader || s.leader
+            particles.explosion(at: s.position, velocity: s.velocity * 0.4, scale: big ? 2.4 : 1.4)
+            spawnDebris(at: s.position, velocity: s.velocity * 0.4, count: big ? 8 : 5, scale: big ? 1.5 : 1)
+            audio.explosion(big: big, volume: max(0.2, 1 - heard / 6000))
+        }
+        if heard < 900 { shake = max(shake, 0.5 * (1 - heard / 900)) }
+        if byPlayer && s.faction.hostile(to: .player) { registerKill(s) }
         guard s.faction == .pirate else { return }
-        if byPlayer { save.kills += 1 }
-        let good = Good.allCases[Int.random(in: 0..<Good.allCases.count)]
-        loot.append(Loot(position: s.position, velocity: s.velocity * 0.2, good: good, amount: Int.random(in: 1...3),
-                         credits: Int.random(in: 120...420), life: 90, spin: 1.2, canister: true))
+        if byPlayer && s.role != .turret { save.kills += 1 }
+        if s.role != .turret {
+            let capital = s.role == .dreadnought
+            for _ in 0..<(capital ? 6 : 1) {
+                let good = Good.allCases[Int.random(in: 0..<Good.allCases.count)]
+                let spread = capital ? float3(Float.random(in: -1...1), Float.random(in: -1...1), Float.random(in: -1...1)) * 25 : float3.zero
+                loot.append(Loot(position: s.position + d3(spread), velocity: s.velocity * 0.2 + spread * 0.3, good: good,
+                                 amount: Int.random(in: 1...3), credits: Int.random(in: 120...420) * (capital ? 3 : 1),
+                                 life: 90, spin: 1.2, canister: true))
+            }
+        }
         if s.leader, let id = s.missionID, let mi = save.missions.firstIndex(where: { $0.id == id }) {
             let m = save.missions[mi]
             removeMission(at: mi)
@@ -374,7 +449,14 @@ extension AstralGame {
         save.earned += l.credits
         audio.pickup()
         if l.canister {
-            showToast("Conteneur récupéré : \(formatCredits(l.credits))", take > 0 ? "\(take) × \(l.good.name.lowercased())" : nil,
+            var detail: [String] = []
+            if take > 0 { detail.append("\(take) × \(l.good.name.lowercased())") }
+            // Pirate wrecks sometimes carry a spare missile.
+            if missileCount < Self.missileCapacity && Int.random(in: 0..<100) < 35 {
+                save.missileStock = missileCount + 1
+                detail.append("+1 missile")
+            }
+            showToast("Conteneur récupéré : \(formatCredits(l.credits))", detail.isEmpty ? nil : detail.joined(separator: " · "),
                       symbol: "shippingbox.fill", tone: .good)
         }
         return true
@@ -386,8 +468,15 @@ extension AstralGame {
         for (mi, m) in save.missions.enumerated() where m.kind == .bounty && m.system == sys.index && !m.spawned {
             guard let p = m.locationVector, simd_length(p - player.position) < 30_000 else { continue }
             save.missions[mi].spawned = true
-            spawnPirateGroup(at: p, wing: m.quantity, leaderName: m.targetName, missionID: m.id, sys: sys)
-            showToast("Cible repérée : \(m.targetName)", "Abattez le chef pour toucher la prime.", symbol: "scope", tone: .warning)
+            if m.targetName == Contracts.leviathanName {
+                let facing = simd_normalize(f3(player.position - p) + float3(0.001, 0, 0))
+                spawnLeviathan(at: p, facing: facing, missionID: m.id, sys: sys)
+                showToast("Le Léviathan en approche", "Quatre tourelles alimentent son bouclier : abattez-les d'abord.",
+                          symbol: "exclamationmark.shield.fill", tone: .warning)
+            } else {
+                spawnPirateGroup(at: p, wing: m.quantity, leaderName: m.targetName, missionID: m.id, sys: sys)
+                showToast("Cible repérée : \(m.targetName)", "Abattez le chef pour toucher la prime.", symbol: "scope", tone: .warning)
+            }
         }
 
         trafficTimer -= dt
@@ -415,7 +504,7 @@ extension AstralGame {
                   symbol: "exclamationmark.triangle.fill", tone: .warning)
     }
 
-    private func spawnPirateGroup(at p: double3, wing: Int, leaderName: String?, missionID: UUID?, sys: StarSystem) {
+    func spawnPirateGroup(at p: double3, wing: Int, leaderName: String?, missionID: UUID?, sys: StarSystem) {
         let toPlayer = simd_normalize(f3(player.position - p) + float3(0.001, 0, 0))
         let tough = 1 + 0.22 * Float(max(sys.def.pirates - 1, 0))
         let total = wing + (leaderName == nil ? 0 : 1)

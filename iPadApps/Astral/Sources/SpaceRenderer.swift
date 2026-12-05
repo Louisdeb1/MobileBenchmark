@@ -135,6 +135,9 @@ final class SpaceRenderer {
     var fade: Float = 0
     var flash = float3.zero
     var exposure: Float = 1
+    /// Extra chromatic aberration and vignette (jumps, boost).
+    var aberration: Float = 0
+    var vignetteBoost: Float = 0
 
     // Lighting of the current system.
     var starPosition = double3.zero
@@ -483,10 +486,10 @@ final class SpaceRenderer {
             var pu = PostUniforms()
             pu.exposure = exposure
             pu.params.y = 0.085 * graphics.bloom
-            pu.params.z = 0.42
+            pu.params.z = 0.42 + vignetteBoost
             pu.params.w = 1.06
             pu.misc = float4(time, graphics.grain, 1.05, 0)
-            pu.grade = float4(0.25, 0.3, 0.0015, 0.35)
+            pu.grade = float4(0.25, 0.3, 0.0015 + aberration, 0.35)
             pu.rays.w = Float(width) / Float(max(height, 1))
             pu.fade = fade
             pu.flash = float4(flash, 0)

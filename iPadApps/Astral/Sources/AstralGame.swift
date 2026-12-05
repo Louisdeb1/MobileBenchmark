@@ -93,6 +93,34 @@ final class AstralGame {
     var shotFrames = 0
     var nextNPCName = 0
 
+    // Missiles, debris and combat feedback (AstralWeapons.swift, AstralBoss.swift).
+    var missiles: [Missile] = []
+    var debris: [Debris] = []
+    var wrecks: [Wreck] = []
+    weak var lockShip: Ship?
+    var lockProgress: Float = 0
+    var missileCooldown: Float = 0
+    var missileSide: Float = 1
+    var missileBeep: Float = 0
+    var missileWarningActive = false
+    var hitMarker: Float = 0
+    var killMarker: Float = 0
+    var streak = 0
+    var streakTimer: Float = 0
+    var calloutSerial = 0
+    var calloutTimer: Float = 0
+    var bossHintShown = false
+    var slowMo: Float = 0
+    var trailTimer: Float = 0
+
+    // Hyperspace tunnel and screenshot scenes (AstralSpectacle.swift).
+    var warp: Float = 0
+    var jumpWarp: Float = 0
+    var warpPhase: Float = 0
+    var shotTime: Float = 0
+    var shotStep = 0
+    var shotFrozen = false
+
     // MARK: Loading
 
     func load() {
@@ -103,6 +131,7 @@ final class AstralGame {
         if let saved, saved.started { start = min(max(saved.system, 0), Galaxy.systems.count - 1) }
         if ShotMode.index == 3 { start = Galaxy.heart }
         if ShotMode.index == 2 { start = 3 }
+        if ShotMode.index == 4 || ShotMode.index == 5 { start = Galaxy.lanterne }
         DispatchQueue.global(qos: .userInitiated).async {
             guard let gpu = GPU() else {
                 DispatchQueue.main.async { self.hud.loadingText = "Metal est indisponible sur cet appareil." }
@@ -150,6 +179,7 @@ final class AstralGame {
         bolts.removeAll()
         loot.removeAll()
         particles.clear()
+        clearWeapons()
         r.starPosition = .zero
         if let s = sys.def.star {
             r.starRadius = Float(s.radius)
@@ -188,6 +218,11 @@ final class AstralGame {
         var dt = Float(now - lastTime)
         lastTime = now
         dt = min(max(dt, 1.0 / 240), 1.0 / 15)
+        if slowMo > 0 {
+            // The final blast of a capital ship plays in slow motion.
+            slowMo -= dt
+            dt *= 0.3
+        }
         frameCount += 1
         time += dt
         r.time = time
@@ -208,7 +243,7 @@ final class AstralGame {
         }
 
         let paused = overlay == .pause || overlay == .map || overlay == .loading
-        let simDt: Float = paused ? 0 : dt
+        let simDt: Float = paused || shotFrozen ? 0 : dt
         if !paused && overlay != .title { save.playTime += Double(dt) }
 
         switch hud.overlay {
@@ -216,7 +251,7 @@ final class AstralGame {
             updateTitleCamera(dt: dt, r: r, sys: sys)
         case .none:
             if ShotMode.isActive {
-                break
+                updateShotScene(dt: dt, r: r, sys: sys)
             } else if dockingStation != nil {
                 updateDocking(dt: dt, r: r, sys: sys)
             } else {
@@ -243,18 +278,24 @@ final class AstralGame {
         if simDt > 0 {
             updateNPCs(dt: simDt, sys: sys)
             updateBolts(dt: simDt, sys: sys)
+            updateMissiles(dt: simDt, sys: sys)
             updateLoot(dt: simDt)
+            updateDebris(dt: simDt)
+            updateWrecks(dt: simDt)
+            emitEngineTrails(dt: simDt)
             particles.update(dt: simDt)
             if hud.overlay == .none && docked == nil { updateSpawns(dt: simDt, sys: sys) }
         }
         field.update(camera: r.camera.position)
         updateAudioLevels(dt: dt)
+        updateWarp(dt: dt)
 
         buildScene(r: r, sys: sys)
         r.render(in: view)
         input.endFrame()
 
         tickMessages(dt: dt)
+        tickCombatFeedback(dt: dt)
         hudTimer -= dt
         if hudTimer <= 0 {
             hudTimer = 0.05
@@ -274,7 +315,14 @@ final class AstralGame {
         }
         if ShotMode.isActive {
             shotFrames += 1
-            if shotFrames > 90 { ShotMode.markReady() }
+            switch ShotMode.index ?? 1 {
+            case 4:
+                break   // updateShotScene marks the battle ready once its beats have played
+            case 5:
+                if hud.overlay == .jump && jumpTimer > 2.0 && shotFrames > 40 { ShotMode.markReady() }
+            default:
+                if shotFrames > 90 { ShotMode.markReady() }
+            }
         }
     }
 
@@ -305,8 +353,9 @@ final class AstralGame {
         let aim = player.position + d3(lookRot.act(float3(0, 3, -45)))
         r.camera.position = pos
         r.camera.orientation = simd_quatf.looking(f3(aim - pos), up: lookRot.up)
-        let targetFov: Float = cruiseState == 2 ? 1.2 : (player.engine > 1.2 ? 1.1 : 1.0)
-        r.camera.fovY += (targetFov - r.camera.fovY) * damp(3, dt)
+        var targetFov: Float = cruiseState == 2 ? 1.2 : (player.engine > 1.2 ? 1.1 : 1.0)
+        if hud.overlay == .jump { targetFov = 1.0 + 0.6 * warp }
+        r.camera.fovY += (targetFov - r.camera.fovY) * damp(hud.overlay == .jump ? 6 : 3, dt)
         r.cameraVelocity = player.velocity
     }
 
@@ -493,7 +542,45 @@ final class AstralGame {
             r.sprites.append(SpriteInstance(posSize: float4(rel, 0.7), color: float4(bolt.color, 7),
                                             axis: float4(-bolt.velocity * 0.014, SpriteShape.streak.rawValue)))
         }
+
+        // Missiles: body, flame and a hot core.
+        for m in missiles {
+            let rel = f3(m.position - cam)
+            let speed = simd_length(m.velocity)
+            let dir = speed > 1 ? m.velocity / speed : float3(0, 0, -1)
+            b.add(meshes.missile, modelMatrix(rel, simd_quatf.looking(dir), 1.4))
+            let flame = m.targetsPlayer ? float3(1.0, 0.4, 0.25) : float3(1.0, 0.8, 0.5)
+            r.sprites.append(SpriteInstance(posSize: float4(rel - dir * 3.4, 1.1), color: float4(flame, 4),
+                                            axis: float4(-dir * 6, SpriteShape.streak.rawValue)))
+            r.sprites.append(SpriteInstance(posSize: float4(rel - dir * 3.2, 3.2), color: float4(flame, 1.5),
+                                            axis: float4(0, 0, 0, SpriteShape.dot.rawValue)))
+        }
+
+        // Tumbling debris.
+        if !meshes.debris.isEmpty {
+            for d in debris {
+                let rel = f3(d.position - cam)
+                if simd_length(rel) > 20_000 { continue }
+                let size = d.scale * min(1, d.life / 0.6)
+                b.add(meshes.debris[d.variant % meshes.debris.count], modelMatrix(rel, simd_quatf(angle: d.angle, axis: d.axis), size),
+                      tint: float4(0.62, 0.56, 0.52, 0), mode: 1, panel: 0.3)
+            }
+        }
+
+        // Dying capital ships, burning.
+        for w in wrecks {
+            let rel = f3(w.position - cam)
+            b.add(meshes.leviathan, modelMatrix(rel, w.orientation, 1), tint: float4(0.42, 0.36, 0.33, 0), mode: 1, panel: 0.3)
+            for (k, socket) in LeviathanGeometry.turrets.enumerated() {
+                let flicker = 0.6 + 0.4 * sin(time * 17 + Float(k) * 2.1)
+                r.sprites.append(SpriteInstance(posSize: float4(rel + w.orientation.act(socket), 9 + 4 * flicker),
+                                                color: float4(1.0, 0.5, 0.2, 2.2 * flicker),
+                                                axis: float4(0, 0, 0, SpriteShape.dot.rawValue)))
+            }
+        }
+
         particles.appendSprites(to: &r.sprites, camera: cam)
+        appendWarpTunnel(r: r)
     }
 
     func drawShip(_ s: Ship, r: SpaceRenderer, cam: double3) {
@@ -511,18 +598,30 @@ final class AstralGame {
             b.add(meshes.police, model, mode: 1, panel: 0.8)
         case .trader:
             b.add(meshes.trader, model, mode: 1, panel: 0.5)
+        case .dreadnought:
+            b.add(meshes.leviathan, model, mode: 1, panel: 0.35)
+        case .turret:
+            b.add(meshes.turret, model, mode: 1, panel: 0.6)
         }
         let power = max(s.engine, 0.15)
         let color = s.role.flameColor
+        let fs = s.role.flameScale
         for e in s.role.engines {
             let p = rel + s.orientation.act(e)
-            let len = 1.5 + power * 7
-            let flame = modelMatrix(p, s.orientation * simd_quatf(angle: .pi / 2, axis: float3(1, 0, 0)), float3(0.9, len, 0.9))
+            let len = (1.5 + power * 7) * fs
+            let flame = modelMatrix(p, s.orientation * simd_quatf(angle: .pi / 2, axis: float3(1, 0, 0)), float3(0.9 * fs, len, 0.9 * fs))
             b.addGlow(meshes.flame, flame, color: float4(color * (1.2 + power * 1.6), 0), alpha: 0.9)
-            r.sprites.append(SpriteInstance(posSize: float4(p, 1.6 + power * 1.4), color: float4(color, 1.2 + power),
+            r.sprites.append(SpriteInstance(posSize: float4(p, (1.6 + power * 1.4) * fs), color: float4(color, 1.2 + power),
                                             axis: float4(0, 0, 0, SpriteShape.dot.rawValue)))
         }
-        if s.hitFlash > 0.02 && s.shield > 0 {
+        if s.role == .dreadnought {
+            // The turret-fed shield: a faint film that flares under fire.
+            let film: Float = s.invulnerable ? 0.05 + 0.03 * sin(time * 2.3) + s.hitFlash * 0.25 : (s.shield > 0 ? s.hitFlash * 0.12 : 0)
+            if film > 0.005 {
+                b.addGlow(meshes.bubble, modelMatrix(rel + s.orientation.act(float3(0, 6, -4)), s.orientation, float3(52, 44, 136)),
+                          color: float4(0.35, 0.65, 1.0, 0), alpha: film)
+            }
+        } else if s.hitFlash > 0.02 && s.shield > 0 {
             b.addGlow(meshes.glowBall, modelMatrix(rel, s.orientation, s.radius * 1.3),
                       color: float4(0.3, 0.6, 1.0, 0), alpha: s.hitFlash * 0.35)
         }
@@ -562,7 +661,9 @@ final class AstralGame {
     func applyShotPreset() {
         guard let r = renderer, let sys = system else { return }
         let i = ShotMode.index ?? 1
-        if i == 3 {
+        if i == 4 || i == 5 {
+            setUpShotScene(i, r: r, sys: sys)
+        } else if i == 3 {
             r.camera.position = double3(2_300_000, 380_000, 900_000)
             r.camera.orientation = simd_quatf.looking(f3(-r.camera.position) + float3(0, -20_000, 0))
             r.camera.fovY = 1.0

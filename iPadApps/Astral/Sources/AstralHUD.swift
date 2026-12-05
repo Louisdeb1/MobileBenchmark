@@ -13,7 +13,8 @@ struct AstralRootHUD: View {
             case .title:
                 TitleView(game: game, hud: hud)
             case .none:
-                if !ShotMode.isActive {
+                // The battle screenshot (preset 4) keeps the HUD to show the boss bar and the lock.
+                if !ShotMode.isActive || ShotMode.index == 4 {
                     FlightHUD(game: game, hud: hud)
                 }
             case .station:
@@ -53,8 +54,15 @@ struct FlightHUD: View {
 
             effects
             MarkerLayer(markers: hud.markers)
-            Reticle(cruise: hud.cruise == 2)
+            Reticle(cruise: hud.cruise == 2, hit: hud.hitMarker, kill: hud.killMarker)
                 .allowsHitTesting(false)
+            if let callout = hud.callout {
+                CalloutView(callout: callout)
+                    .id(callout.id)
+                    .transition(.scale(scale: 1.5).combined(with: .opacity))
+                    .offset(y: -120)
+                    .allowsHitTesting(false)
+            }
 
             VStack(spacing: 10) {
                 HStack(alignment: .top, spacing: 14) {
@@ -70,6 +78,14 @@ struct FlightHUD: View {
                     .frame(maxWidth: 460)
                     Spacer(minLength: 10)
                     topButtons
+                }
+                if let boss = hud.boss {
+                    BossBar(boss: boss)
+                        .transition(.opacity)
+                }
+                if hud.missileWarning {
+                    MissileWarningView()
+                        .transition(.opacity)
                 }
                 Spacer()
                 HStack(alignment: .bottom, spacing: 16) {
@@ -92,6 +108,9 @@ struct FlightHUD: View {
         }
         .animation(.easeOut(duration: 0.2), value: hud.toast)
         .animation(.easeOut(duration: 0.2), value: hud.prompt)
+        .animation(.spring(response: 0.28, dampingFraction: 0.6), value: hud.callout)
+        .animation(.easeOut(duration: 0.3), value: hud.boss != nil)
+        .animation(.easeOut(duration: 0.2), value: hud.missileWarning)
     }
 
     private var effects: some View {
@@ -139,10 +158,137 @@ struct FlightHUD: View {
                     ActionButton(input: game.input, action: "interact", symbol: prompt.symbol, label: "Action",
                                  size: 70, tint: .yellow)
                 }
+                ActionButton(input: game.input, action: "missile", symbol: "paperplane.fill", label: "Missile · \(hud.missiles)",
+                             size: 62, tint: missileTint)
                 ActionButton(input: game.input, action: "fire", symbol: "scope", label: "Tir", size: 96, tint: .cyan)
             }
             ThrottleSlider(value: hud.throttle) { game.throttleSet = $0 }
         }
+    }
+
+    /// White when ready, yellow while a lock builds, red once locked, grey when the rack is empty.
+    private var missileTint: Color {
+        if hud.missiles == 0 { return .gray }
+        switch hud.lockState {
+        case 2: return .red
+        case 1: return .yellow
+        default: return .white
+        }
+    }
+}
+
+// MARK: Combat overlays
+
+/// Kills, streaks, shield down: a big word that pops in the middle of the screen.
+struct CalloutView: View {
+    let callout: AstralCallout
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(callout.title)
+                .font(.system(size: 34, weight: .heavy, design: .rounded))
+                .tracking(3)
+                .foregroundStyle(color)
+            if let detail = callout.detail {
+                Text(detail)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+        }
+        .shadow(color: color.opacity(0.7), radius: 12)
+        .shadow(color: .black.opacity(0.8), radius: 3)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var color: Color {
+        switch callout.tone {
+        case .neutral: return .white
+        case .gold: return Color(red: 1, green: 0.82, blue: 0.35)
+        case .danger: return Color(red: 1, green: 0.35, blue: 0.3)
+        case .cool: return Color(red: 0.45, green: 0.85, blue: 1)
+        }
+    }
+}
+
+/// The capital ship's name, hull and shield.
+struct BossBar: View {
+    let boss: BossInfo
+    private let width: CGFloat = 440
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: boss.shielded ? "shield.lefthalf.filled" : "flame.fill")
+                    .foregroundStyle(boss.shielded ? Color.cyan : Color.orange)
+                Text(boss.name.uppercased())
+                    .font(.system(.subheadline, design: .serif).weight(.bold))
+                    .tracking(5)
+            }
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.12))
+                Capsule()
+                    .fill(LinearGradient(colors: [Color(red: 0.55, green: 0.06, blue: 0.05), Color(red: 1, green: 0.3, blue: 0.2)],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(width: width * CGFloat(max(0, min(1, boss.hull))))
+                Capsule()
+                    .fill(Color(red: 0.45, green: 0.8, blue: 1).opacity(0.9))
+                    .frame(width: width * CGFloat(max(0, min(1, boss.shield))), height: 3)
+                    .offset(y: -7)
+            }
+            .frame(width: width, height: 10)
+            Text(status)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(boss.shielded ? Color.cyan : Color.orange)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
+        .accessibilityValue("Coque \(Int(boss.hull * 100)) %")
+    }
+
+    private var status: String {
+        if boss.shielded {
+            return "Bouclier impénétrable · tourelles \(boss.turrets)/\(boss.turretsMax)"
+        }
+        return "Bouclier effondré : visez la coque !".frenchSpacing
+    }
+}
+
+/// Blinking alert while a pirate missile closes in.
+struct MissileWarningView: View {
+    @State private var on = false
+
+    var body: some View {
+        Label("MISSILE EN APPROCHE", systemImage: "exclamationmark.triangle.fill")
+            .font(.headline.weight(.heavy))
+            .tracking(2)
+            .foregroundStyle(.red)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(.black.opacity(0.55), in: Capsule())
+            .overlay { Capsule().stroke(.red.opacity(0.7), lineWidth: 1.5) }
+            .opacity(on ? 1 : 0.4)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.3).repeatForever(autoreverses: true)) { on = true }
+            }
+            .allowsHitTesting(false)
+    }
+}
+
+/// The missile lock around a hostile marker: a dashed square closing in, solid red once locked.
+struct LockDiamond: View {
+    let progress: Double
+
+    var body: some View {
+        let locked = progress >= 1
+        let size: CGFloat = locked ? 46 : CGFloat(74 - 28 * progress)
+        Rectangle()
+            .stroke(locked ? Color.red : Color.yellow,
+                    style: StrokeStyle(lineWidth: locked ? 2.4 : 1.6, dash: locked ? [] : [7, 5]))
+            .frame(width: size, height: size)
+            .rotationEffect(.degrees(locked ? 45 : 45 + progress * 120))
     }
 }
 
@@ -396,6 +542,8 @@ struct ThrottleSlider: View {
 
 struct Reticle: View {
     var cruise: Bool
+    var hit: Double = 0
+    var kill: Double = 0
 
     var body: some View {
         ZStack {
@@ -410,6 +558,15 @@ struct Reticle: View {
                     .stroke(.cyan.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 6]))
                     .frame(width: 70, height: 70)
             }
+            // Hit marks: four ticks that flash on a hit, red and wider on a kill.
+            ForEach(0..<4, id: \.self) { k in
+                Capsule()
+                    .fill(kill > 0.05 ? Color.red : Color.white)
+                    .frame(width: 2.5, height: 10)
+                    .offset(y: -19 - 7 * kill)
+                    .rotationEffect(.degrees(45 + Double(k) * 90))
+            }
+            .opacity(max(hit, kill))
         }
     }
 }
@@ -531,6 +688,9 @@ struct MarkerView: View {
                 RoundedRectangle(cornerRadius: 3)
                     .stroke(.red, lineWidth: 1.6)
                     .frame(width: 30, height: 30)
+                    .overlay {
+                        if marker.lock >= 0 { LockDiamond(progress: marker.lock) }
+                    }
                 if marker.health >= 0 {
                     Capsule().fill(.white.opacity(0.2)).frame(width: 34, height: 4)
                         .overlay(alignment: .leading) {
@@ -539,6 +699,9 @@ struct MarkerView: View {
                 }
                 if !marker.label.isEmpty {
                     Text(marker.label).font(.caption2.weight(.bold)).foregroundStyle(.red)
+                }
+                if marker.lock >= 1 {
+                    Text("VERROUILLÉ").font(.caption2.weight(.heavy)).foregroundStyle(.red)
                 }
                 Text(marker.distance).font(.caption2.monospacedDigit())
             }
