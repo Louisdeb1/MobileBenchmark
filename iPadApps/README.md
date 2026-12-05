@@ -84,7 +84,7 @@ iPadApps/
 
 Modifiez les fichiers, poussez, et le workflow recompile l'app concernée.
 
-Un second workflow, **iPad screenshots (simulator)**, lance Tracé et Prisme dans un simulateur d'iPad et publie des captures de chacun (artefact `ipad-screenshots`). Pour Tracé, il rejoue en plus une solution de référence par feuille avec le code du jeu, à 60 et 120 images par seconde puis avec des images irrégulières, et échoue si l'une d'elles ne décroche pas trois étoiles. Enfin, un test d'interface pose un doigt simulé sur la première feuille, trace une pente, lâche la bille et exige trois étoiles.
+Un second workflow, **iPad screenshots (simulator)**, lance Tracé et Prisme dans un simulateur d'iPad et publie des captures de chacun (artefact `ipad-screenshots`). Pour Tracé, il rejoue en plus une solution de référence par feuille avec le code du jeu, à 60 et 120 images par seconde puis avec des images irrégulières, et échoue si l'une d'elles ne décroche pas trois étoiles. Enfin, deux tests d'interface jouent avec des doigts simulés : dans Tracé, un doigt trace une pente sur la première feuille, lâche la bille et exige trois étoiles ; dans Prisme, les pouces lancent une partie de trois minutes sans visée automatique, passent par la pause, tirent dans huit directions et doivent marquer des points.
 
 Sur un Mac :
 
