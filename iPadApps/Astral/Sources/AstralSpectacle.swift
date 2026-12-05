@@ -34,8 +34,10 @@ extension AstralGame {
         if warpPhase > 1000 { warpPhase -= 1000 }
         if let r = renderer {
             let jumping: Float = hud.overlay == .jump ? warp : 0
-            r.aberration = warp * 0.006 + jumping * 0.012
-            r.vignetteBoost = warp * 0.4
+            r.aberration = warp * 0.005 + jumping * 0.006
+            r.vignetteBoost = warp * 0.45
+            // Inside the tunnel the outside world dims, so the streaks stand out.
+            r.exposure = 1 - 0.45 * jumping
         }
     }
 
@@ -73,7 +75,7 @@ extension AstralGame {
             r.sprites.append(SpriteInstance(posSize: float4(fwd * z, 150), color: float4(blue, 0.7 * s * s * k),
                                             axis: float4(0, 0, 0, SpriteShape.ring.rawValue)))
         }
-        r.sprites.append(SpriteInstance(posSize: float4(fwd * 4000, 900 * s), color: float4(white, 1.1 * s * s),
+        r.sprites.append(SpriteInstance(posSize: float4(fwd * 4000, 700 * s), color: float4(white, 0.9 * s * s),
                                         axis: float4(0, 0, 0, SpriteShape.corona.rawValue)))
     }
 
@@ -113,51 +115,84 @@ extension AstralGame {
         }
         camZoom = 1.5
         camLook = float2(0.16, -0.05)
-        let bossPos = pos + d3(look * 720 + float3(0, 70, 0) + side * 40)
+        // The dreadnought in the left third, broadside on, the gas giant on the right.
+        let bossPos = pos + d3(look * 740 + float3(0, 15, 0) - side * 190)
         spawnLeviathan(at: bossPos, facing: simd_normalize(-side - look * 0.35), missionID: nil, sys: sys)
-        spawnPirateGroup(at: pos + d3(look * 420 - side * 160), wing: 2, leaderName: nil, missionID: nil, sys: sys)
+        spawnPirateGroup(at: pos + d3(look * 380 + side * 150 + float3(0, 30, 0)), wing: 2, leaderName: nil, missionID: nil, sys: sys)
         showToast(Contracts.leviathanName, "Cuirassé pirate. Ses quatre tourelles alimentent un bouclier impénétrable.",
                   symbol: "exclamationmark.shield.fill", tone: .warning)
         updateChaseCamera(dt: 1, look: .zero, zoom: 0, r: r)
     }
 
-    /// Scripted beats of the battle shot, then the scene freezes for the capture.
+    /// Whether the battle shot holds the simulation still (while the renderer settles, and once frozen).
+    var shotHolding: Bool { shotFrozen || (ShotMode.index == 4 && shotWarmup < 30) }
+
+    /// Scripted beats of the battle shot, timed in simulation time (a slow simulator only stretches them),
+    /// then the scene freezes for the capture.
     func updateShotScene(dt: Float, r: SpaceRenderer, sys: StarSystem) {
         guard ShotMode.index == 4, !shotFrozen else { return }
+        defer { updateChaseCamera(dt: dt, look: .zero, zoom: 0, r: r) }
+        if shotWarmup < 30 {
+            shotWarmup += 1
+            return
+        }
         shotTime += dt
         player.position += d3(player.velocity * dt)
         fireCooldown = max(0, fireCooldown - dt)
         if fireCooldown <= 0 { fireLaser() }
-        let turrets = npcs.filter { $0.alive && $0.role == .turret }
-        if shotStep == 0 && shotTime > 0.35 {
+        let byDistance = npcs.filter { $0.alive && $0.role == .turret }
+            .sorted { simd_length_squared($0.position - player.position) < simd_length_squared($1.position - player.position) }
+        if shotStep == 0 {
             shotStep = 1
-            for t in turrets.prefix(2) {
-                lockShip = t
-                lockProgress = 1
-                missileCooldown = 0
-                launchPlayerMissile()
+            // The nearest turret stays locked for the whole shot; a weakened one takes the first missile.
+            lockShip = byDistance.first
+            if byDistance.count > 1 {
+                let prey = byDistance[1]
+                prey.shield = 0
+                prey.hull = 40
+                launchShotMissile(at: prey)
             }
         }
-        if shotStep == 1 && shotTime > 0.8 {
+        if let locked = lockShip, locked.alive { lockProgress = 1 }
+        if shotStep == 1 && shotTime > 0.75 {
             shotStep = 2
+            // A second missile still on its way at the capture: the nearest turret neither locked nor weakened.
+            if let next = byDistance.first(where: { $0 !== lockShip && $0.hull > 45 }) { launchShotMissile(at: next) }
+        }
+        if shotStep == 2 && shotTime > 0.9 {
+            shotStep = 3
             if let boss = npcs.first(where: { $0.alive && $0.role == .dreadnought }) { launchBossMissiles(boss) }
         }
-        if shotStep == 2 && shotTime > 1.35 {
-            shotStep = 3
-            if let victim = npcs.first(where: { $0.alive && $0.role == .pirate }) {
+        if shotStep == 3 && shotTime > 1.3 {
+            shotStep = 4
+            // The escort most in view goes up: with the turret kill, that makes a double.
+            let camFwd = r.camera.orientation.forward
+            let escorts = npcs.filter { $0.alive && $0.role == .pirate }
+            if let victim = escorts.max(by: { inView($0, camFwd, r) < inView($1, camFwd, r) }) {
                 victim.hull = 0
                 victim.alive = false
                 destroyNPC(victim, byPlayer: true)
             }
         }
-        if turrets.count > 2 {
-            lockShip = turrets[2]
-            lockProgress = 1
-        }
-        updateChaseCamera(dt: dt, look: .zero, zoom: 0, r: r)
-        if shotStep == 3 && shotTime > 1.9 && shotFrames > 40 {
+        if shotMark == 0 && byDistance.count < LeviathanGeometry.turrets.count { shotMark = shotTime }
+        let settled = shotMark > 0 && shotTime > max(1.9, shotMark + 0.35)
+        if shotStep == 4 && (settled || shotTime > 3.2) {
             shotFrozen = true
             ShotMode.markReady()
         }
+    }
+
+    /// Fires a missile homing on `target`, then gives the lock back to the ship that held it.
+    private func launchShotMissile(at target: Ship) {
+        let held = lockShip
+        lockShip = target
+        lockProgress = 1
+        missileCooldown = 0
+        launchPlayerMissile()
+        lockShip = held
+    }
+
+    private func inView(_ s: Ship, _ forward: float3, _ r: SpaceRenderer) -> Float {
+        simd_dot(simd_normalize(f3(s.position - r.camera.position)), forward)
     }
 }

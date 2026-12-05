@@ -120,6 +120,8 @@ final class AstralGame {
     var shotTime: Float = 0
     var shotStep = 0
     var shotFrozen = false
+    var shotWarmup = 0
+    var shotMark: Float = 0
 
     // MARK: Loading
 
@@ -243,7 +245,7 @@ final class AstralGame {
         }
 
         let paused = overlay == .pause || overlay == .map || overlay == .loading
-        let simDt: Float = paused || shotFrozen ? 0 : dt
+        let simDt: Float = paused || shotHolding ? 0 : dt
         if !paused && overlay != .title { save.playTime += Double(dt) }
 
         switch hud.overlay {
@@ -294,8 +296,9 @@ final class AstralGame {
         r.render(in: view)
         input.endFrame()
 
-        tickMessages(dt: dt)
-        tickCombatFeedback(dt: dt)
+        // A frozen screenshot keeps its toasts and callouts on screen.
+        tickMessages(dt: shotFrozen ? 0 : dt)
+        tickCombatFeedback(dt: shotFrozen ? 0 : dt)
         hudTimer -= dt
         if hudTimer <= 0 {
             hudTimer = 0.05
@@ -616,10 +619,10 @@ final class AstralGame {
         }
         if s.role == .dreadnought {
             // The turret-fed shield: a faint film that flares under fire.
-            let film: Float = s.invulnerable ? 0.05 + 0.03 * sin(time * 2.3) + s.hitFlash * 0.25 : (s.shield > 0 ? s.hitFlash * 0.12 : 0)
+            let film: Float = s.invulnerable ? 0.12 + 0.04 * sin(time * 2.3) + s.hitFlash * 0.35 : (s.shield > 0 ? s.hitFlash * 0.2 : 0)
             if film > 0.005 {
                 b.addGlow(meshes.bubble, modelMatrix(rel + s.orientation.act(float3(0, 6, -4)), s.orientation, float3(52, 44, 136)),
-                          color: float4(0.35, 0.65, 1.0, 0), alpha: film)
+                          color: float4(0.35, 0.65, 1.0, 0), alpha: film, mode: 4)
             }
         } else if s.hitFlash > 0.02 && s.shield > 0 {
             b.addGlow(meshes.glowBall, modelMatrix(rel, s.orientation, s.radius * 1.3),

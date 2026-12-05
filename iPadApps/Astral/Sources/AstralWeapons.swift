@@ -294,7 +294,7 @@ extension AstralGame {
         let step = min(trailTimer, 0.1)
         trailTimer = 0
         let cam = renderer?.camera.position ?? player.position
-        func emit(_ s: Ship, intensity: Float) {
+        func emit(_ s: Ship, intensity: Float, life: Float) {
             let power = s.engine
             guard power > 0.3 else { return }
             var stretch = -s.velocity * step * 1.3
@@ -303,15 +303,18 @@ extension AstralGame {
             if len > 45 { stretch *= 45 / len }
             let fs = s.role.flameScale
             for e in s.role.engines {
-                particles.add(Particle(position: s.worldPoint(e), velocity: .zero, life: 0.4, maxLife: 0.4, size: 0.32 * fs,
+                particles.add(Particle(position: s.worldPoint(e), velocity: .zero, life: life, maxLife: life, size: 0.32 * fs,
                                        grow: 0.8 * fs, color: s.role.flameColor, intensity: intensity * min(power, 1.5),
                                        shape: .streak, drag: 0, stretch: stretch))
             }
         }
         let flying = hud.overlay == .none && docked == nil && dockingStation == nil
-        if flying && player.alive && cruiseState != 2 { emit(player, intensity: 1.5) }
+        if flying && player.alive && cruiseState != 2 {
+            // About 14 m long behind the player, so it never sweeps through the chase camera.
+            emit(player, intensity: 1.0, life: min(0.4, 14 / max(player.speed, 1)))
+        }
         for s in npcs where s.alive && s.role != .turret {
-            if simd_length_squared(s.position - cam) < 7000 * 7000 { emit(s, intensity: 1.1) }
+            if simd_length_squared(s.position - cam) < 7000 * 7000 { emit(s, intensity: 1.1, life: 0.4) }
         }
     }
 

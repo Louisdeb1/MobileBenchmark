@@ -589,7 +589,7 @@ extension AstralGame {
             player.velocity = player.forward * (300 + 25_000 * k * k)
             player.position += d3(player.velocity * dt)
             player.engine = 1.5
-            r.flash = tint * (k * k * k * 0.3)
+            r.flash = tint * (k * k * k * 0.05)
             shake = max(shake, 0.1 + 0.25 * k)
             if jumpTimer > 1.6, let baked = jumpBaked { arriveFromJump(baked) }
         }

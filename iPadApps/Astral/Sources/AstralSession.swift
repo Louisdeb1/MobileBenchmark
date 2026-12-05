@@ -565,19 +565,20 @@ extension AstralGame {
         let cam = r.camera.position
         let size = viewSize
         func add(_ id: String, _ kind: HUDMarker.Kind, _ pos: double3, _ label: String, health: Double = -1, lock: Double = -1,
-                 offscreen: Bool) {
+                 showDistance: Bool = true, offscreen: Bool) {
             let rel = f3(pos - cam)
             let dist = simd_length(pos - player.position)
+            let distance = showDistance ? formatDistance(dist) : ""
             if let p = r.project(rel, size: size), p.x > 24, p.x < size.width - 24, p.y > 24, p.y < size.height - 24 {
                 markers.append(HUDMarker(id: id, kind: kind, x: p.x, y: p.y, onScreen: true, angle: 0, label: label,
-                                         distance: formatDistance(dist), health: health, lock: lock))
+                                         distance: distance, health: health, lock: lock))
             } else if offscreen {
                 let dir = r.screenDirection(rel)
                 let cx = size.width / 2, cy = size.height / 2
                 let x = cx + CGFloat(dir.x) * (cx - 70)
                 let y = cy + CGFloat(dir.y) * (cy - 80)
                 markers.append(HUDMarker(id: id, kind: kind, x: x, y: y, onScreen: false, angle: Double(atan2(dir.y, dir.x)),
-                                         label: label, distance: formatDistance(dist), health: health, lock: lock))
+                                         label: label, distance: distance, health: health, lock: lock))
             }
         }
         if let nav { add("nav", .target, nav.position, nav.name, offscreen: true) }
@@ -606,11 +607,14 @@ extension AstralGame {
         }
         var hostiles = 0
         for (k, s) in npcs.enumerated() where s.alive && s.faction.hostile(to: .player) {
-            if simd_length(s.position - player.position) > 8000 || hostiles >= 8 { continue }
+            if simd_length(s.position - player.position) > 8000 || hostiles >= 10 { continue }
             hostiles += 1
             let health = Double((s.hull + s.shield) / max(s.maxHull + s.maxShield, 1))
             let lock: Double = s === lockShip ? (Double(lockProgress) * 20).rounded() / 20 : -1
-            add("h\(k)", .hostile, s.position, s.leader ? s.name : "", health: health, lock: lock, offscreen: true)
+            // Turrets ride the dreadnought: no distance of their own, and no arrow when off screen.
+            let turret = s.role == .turret
+            add("h\(k)", .hostile, s.position, s.leader ? s.name : "", health: health, lock: lock,
+                showDistance: !turret, offscreen: !turret)
         }
         var shown = 0
         for (k, l) in loot.enumerated() where shown < 12 && simd_length(l.position - player.position) < 1500 {

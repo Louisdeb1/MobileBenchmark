@@ -611,6 +611,13 @@ fragment float4 astralGlowFragment(ObjVOut in [[stage_in]], constant SpaceUnifor
         float sw2 = 0.5 + 0.5 * sin(a * 3.0 + r * 9.0 - t * 1.3);
         float edge = smoothstep(1.0, 0.82, r);
         c = in.color.rgb * (0.25 + 0.75 * sw * sw2 + 0.6 * pow(r, 6.0)) * edge * (1.0 + in.color.a);
+    } else if (mode == 4) {
+        // Energy shield: nearly clear face on, bright at the rim, with slow ripples running along it.
+        float ndv = saturate(abs(dot(normalize(in.normal), V)));
+        float rim = pow(1.0 - ndv, 2.2);
+        float t = U.starColor.w;
+        float ripple = 0.5 + 0.5 * sin(in.local.z * 18.0 + in.local.y * 6.0 - t * 3.0);
+        c = in.color.rgb * (1.0 + in.color.a) * (0.1 + rim * 2.6 + ripple * ripple * 0.35 * (0.25 + rim));
     } else {
         float rim = pow(1.0 - saturate(abs(dot(normalize(in.normal), V))), 1.5);
         c = in.color.rgb * (1.0 + in.color.a) * (0.6 + rim * 1.4);

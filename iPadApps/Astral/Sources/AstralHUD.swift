@@ -66,7 +66,13 @@ struct FlightHUD: View {
 
             VStack(spacing: 10) {
                 HStack(alignment: .top, spacing: 14) {
-                    ShipStatusPanel(hud: hud)
+                    VStack(alignment: .leading, spacing: 10) {
+                        ShipStatusPanel(hud: hud)
+                        if hud.missileWarning {
+                            MissileWarningView()
+                                .transition(.opacity)
+                        }
+                    }
                     Spacer(minLength: 10)
                     VStack(spacing: 8) {
                         NavPanel(hud: hud)
@@ -81,10 +87,6 @@ struct FlightHUD: View {
                 }
                 if let boss = hud.boss {
                     BossBar(boss: boss)
-                        .transition(.opacity)
-                }
-                if hud.missileWarning {
-                    MissileWarningView()
                         .transition(.opacity)
                 }
                 Spacer()
@@ -703,7 +705,9 @@ struct MarkerView: View {
                 if marker.lock >= 1 {
                     Text("VERROUILLÉ").font(.caption2.weight(.heavy)).foregroundStyle(.red)
                 }
-                Text(marker.distance).font(.caption2.monospacedDigit())
+                if !marker.distance.isEmpty {
+                    Text(marker.distance).font(.caption2.monospacedDigit())
+                }
             }
             .foregroundStyle(.white)
             .shadow(color: .black, radius: 2)
