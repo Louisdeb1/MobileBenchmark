@@ -1,7 +1,7 @@
 import XCTest
 
 /// A round of "Trois minutes" played with simulated thumbs: auto-aim off, so every point
-/// scored comes from the right stick. Pause and resume go through the real buttons.
+/// scored comes from the right stick, swept through eight directions. Pause and resume go through the real buttons.
 /// Each simulated gesture takes the simulator many seconds, so the round may well be over
 /// by the time the score is read: the result screen then gives it.
 final class PrismeTouchTests: XCTestCase {
@@ -26,14 +26,16 @@ final class PrismeTouchTests: XCTestCase {
         XCTAssertTrue(pause.waitForExistence(timeout: 10), "the round did not resume")
 
         let screen = app.windows.firstMatch
-        // Left thumb: a short move. Right thumb: aim up, then down, firing all along.
+        // Left thumb: a short move. Right thumb: a sweep through eight directions, firing all along.
         let left = screen.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.72))
         left.press(forDuration: 0.1, thenDragTo: left.withOffset(CGVector(dx: 50, dy: -30)),
                    withVelocity: .fast, thenHoldForDuration: 1)
         let right = screen.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.72))
-        for dy in [-60.0, 60.0] {
-            right.press(forDuration: 0.1, thenDragTo: right.withOffset(CGVector(dx: 0, dy: dy)),
+        for k in 0..<8 {
+            let angle = Double(k) * .pi / 4
+            right.press(forDuration: 0.1, thenDragTo: right.withOffset(CGVector(dx: 60 * cos(angle), dy: 60 * sin(angle))),
                         withVelocity: .fast, thenHoldForDuration: 5)
+            if !pause.exists { break }  // the round is over
         }
 
         var points = -1
