@@ -613,8 +613,9 @@ extension AstralGame {
             let lock: Double = s === lockShip ? (Double(lockProgress) * 20).rounded() / 20 : -1
             // Turrets ride the dreadnought: no distance of their own, and no arrow when off screen.
             let turret = s.role == .turret
-            add("h\(k)", .hostile, s.position, s.leader ? s.name : "", health: health, lock: lock,
-                showDistance: !turret, offscreen: !turret)
+            // The dreadnought's name is already on its health bar.
+            let label = s.leader && s.role != .dreadnought ? s.name : ""
+            add("h\(k)", .hostile, s.position, label, health: health, lock: lock, showDistance: !turret, offscreen: !turret)
         }
         var shown = 0
         for (k, l) in loot.enumerated() where shown < 12 && simd_length(l.position - player.position) < 1500 {
