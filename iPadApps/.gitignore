@@ -5,3 +5,4 @@ out/
 *.ipa
 build.log
 build-sim/
+build-sim-test/

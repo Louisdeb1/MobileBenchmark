@@ -12,6 +12,7 @@ enum Phase: Equatable {
 /// One sheet being played: the strokes, the marble, and the rules.
 final class TraceGame: ObservableObject {
     static let gravity = 62.0
+    static let physicsStep = 1.0 / 720
     static let strokeHalfWidth = 0.75
     static let wallHalfWidth = 0.9
 
@@ -37,6 +38,7 @@ final class TraceGame: ObservableObject {
     private(set) var flash = 0.0          // success / failure pulse
     private(set) var blocked: Vec?        // last point refused by a forbidden zone
     private var lastDate: Date?
+    private var pendingTime = 0.0         // time not yet simulated, less than one physics step
     private var stillTime = 0.0
     private var portalCooldown = 0.0
     private var touching = false
@@ -167,6 +169,7 @@ final class TraceGame: ObservableObject {
         trail = []
         runTime = 0
         rotorTime = 0
+        pendingTime = 0
         stillTime = 0
         portalCooldown = 0
         showHint = false
@@ -198,10 +201,12 @@ final class TraceGame: ObservableObject {
             return
         }
         guard phase == .running else { return }
-        let steps = 12
-        let h = dt / Double(steps)
-        for _ in 0..<steps {
-            step(h)
+        // Fixed physics steps, whatever the display does: 60 Hz, 120 Hz or a dropped frame
+        // all play a stroke the same way.
+        pendingTime += dt
+        while pendingTime >= TraceGame.physicsStep * 0.999 {
+            pendingTime -= TraceGame.physicsStep
+            step(TraceGame.physicsStep)
             if phase != .running { return }
         }
         runTime += dt

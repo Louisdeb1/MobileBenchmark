@@ -49,13 +49,16 @@ struct GameScreen: View {
         .animation(.easeOut(duration: 0.25), value: game.showHint)
         .onAppear {
             game.startTicking()
-            if ShotMode.index == 2 {
-                game.loadStroke(ShotMode.stroke)
+            if let strokes = ShotMode.strokes {
+                for stroke in strokes { game.loadStroke(stroke) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { game.release() }
-                ShotMode.markReady(after: 1.7)
+                if !ShotMode.waitsForWin { ShotMode.markReady(after: 1.7) }
             } else if ShotMode.isActive {
                 ShotMode.markReady(after: 1.2)
             }
+        }
+        .onChange(of: game.phase) { _, phase in
+            if ShotMode.waitsForWin, case .won = phase { ShotMode.markReady(after: 1.0) }
         }
         .onDisappear { game.stopTicking() }
     }

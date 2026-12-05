@@ -67,6 +67,7 @@ struct TraceBoard: View {
             )
         }
         .accessibilityElement()
+        .accessibilityIdentifier("board")
         .accessibilityLabel("Feuille de dessin")
         .accessibilityHint("Glissez le doigt pour tracer un trait.")
     }

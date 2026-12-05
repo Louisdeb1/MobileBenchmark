@@ -32,3 +32,26 @@ targets:
         INFOPLIST_KEY_UIRequiresFullScreen: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.puzzle-games
+  TraceUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Trace
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.louis.trace.uitests
+        TARGETED_DEVICE_FAMILY: "2"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Trace
+schemes:
+  TraceTouch:
+    build:
+      targets:
+        Trace: [running, testing]
+        TraceUITests: [testing]
+    test:
+      config: Release
+      targets:
+        - TraceUITests

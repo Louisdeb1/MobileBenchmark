@@ -1,7 +1,8 @@
 name: iPad screenshots (simulator)
 
 # Runs Tracé and Prisme in an iPad simulator: screenshots of each, plus Tracé's level check
-# (every sheet's reference solution must win with three stars through the real game code).
+# (every sheet's reference solution must win with three stars through the real game code)
+# and its finger test (a simulated touch draws a stroke that solves the first sheet).
 
 on:
   push:
@@ -88,12 +89,13 @@ jobs:
           failed=""
           for app in $APPS; do
             case "$app" in
-              Trace) bundle=com.louis.trace ;;
-              Prisme) bundle=com.louis.prisme ;;
+              Trace) bundle=com.louis.trace; list="1 2 3 4" ;;
+              Prisme) bundle=com.louis.prisme; list="1 2 3" ;;
               *) echo "Unknown app $app"; continue ;;
             esac
             echo "::group::$app"
-            if ! iPadApps/tools/simulator_shots.sh "$app" "$bundle" "$UDID" shots 1 2 3; then
+            # shellcheck disable=SC2086
+            if ! iPadApps/tools/simulator_shots.sh "$app" "$bundle" "$UDID" shots $list; then
               failed="$failed $app"
             fi
             echo "::endgroup::"
@@ -101,6 +103,9 @@ jobs:
           ls -lh shots
           if [ -f shots/Trace-verify.txt ]; then
             { echo '```'; cat shots/Trace-verify.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f shots/Trace-touch-test.log ]; then
+            { echo '```'; grep -E "board frame|ink left|Test Case|Executed" shots/Trace-touch-test.log || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ -n "$failed" ]; then
             echo "::error::Failed:$failed"

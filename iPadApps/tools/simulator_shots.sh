@@ -2,6 +2,7 @@
 # Builds one app for the iPad simulator, takes its screenshots and, for Tracé, runs the level check.
 # Usage: simulator_shots.sh <App> <bundle id> <simulator udid> <output dir> <shot numbers...>
 # Each shot launches the app with `-shot N`, waits for Documents/shot-ready, then captures the screen.
+# If the app has a UITests folder, its <App>Touch scheme is then run: a finger plays a sheet.
 set -euo pipefail
 
 APP="$1"; BUNDLE="$2"; UDID="$3"
@@ -69,4 +70,30 @@ if [ -f Sources/TraceVerify.swift ]; then
     echo "::error title=$APP::a sheet's reference solution does not reach three stars"
     exit 1
   fi
+fi
+
+if [ -d UITests ]; then
+  TLOG="$OUT/$APP-touch-test.log"
+  touch_ok=1
+  if ! xcodebuild \
+      -project "$APP.xcodeproj" \
+      -scheme "${APP}Touch" \
+      -configuration Release \
+      -destination "id=$UDID" \
+      -derivedDataPath build-sim-test \
+      -resultBundlePath "$OUT/$APP-touch.xcresult" \
+      CODE_SIGN_IDENTITY=- \
+      test > "$TLOG" 2>&1; then
+    touch_ok=0
+    grep -E "(error|fatal error):|failed|XCTAssert" "$TLOG" | sort -u | head -60 || true
+    tail -40 "$TLOG"
+  fi
+  grep -E "board frame|ink left|Test Case|Executed" "$TLOG" || true
+  mkdir -p "$OUT/$APP-touch"
+  xcrun xcresulttool export attachments --path "$OUT/$APP-touch.xcresult" --output-path "$OUT/$APP-touch" || true
+  if [ "$touch_ok" -eq 0 ]; then
+    echo "::error title=$APP::the finger test failed"
+    exit 1
+  fi
+  echo "$APP finger test passed"
 fi

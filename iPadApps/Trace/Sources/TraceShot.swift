@@ -1,7 +1,8 @@
 import Foundation
 
 /// CI screenshots: the workflow launches the app with `-shot N`, waits for the `shot-ready` file
-/// in Documents, then captures the simulator screen. 1 table of contents, 2 a marble in flight, 3 a sheet with its hint.
+/// in Documents, then captures the simulator screen. 1 table of contents, 2 "Remonter" solved,
+/// 3 a sheet with its hint, 4 "Zone interdite" solved by its reference strokes.
 enum ShotMode {
     static let index: Int? = {
         let args = ProcessInfo.processInfo.arguments
@@ -32,9 +33,22 @@ enum ShotMode {
         switch index {
         case 2: return 2
         case 3: return 21
+        case 4: return 23
         default: return nil
         }
     }
+
+    /// Strokes put on the sheet before the marble is released, for the shots that play one.
+    static var strokes: [[Vec]]? {
+        switch index {
+        case 2: return [stroke]
+        case 4: return Reference.solutions[23].map(\.points)
+        default: return nil
+        }
+    }
+
+    /// Shot 4 is taken once the marble has reached the ring, whatever the time it takes.
+    static var waitsForWin: Bool { index == 4 }
 
     /// A U-shaped stroke that solves "Remonter".
     static var stroke: [Vec] {
