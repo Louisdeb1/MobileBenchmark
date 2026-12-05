@@ -88,7 +88,7 @@ if [ -d UITests ]; then
     grep -E "(error|fatal error):|failed|XCTAssert" "$TLOG" | sort -u | head -60 || true
     tail -40 "$TLOG"
   fi
-  grep -E "board frame|ink left|Test Case|Executed" "$TLOG" || true
+  grep -E "board frame|ink left|score |Test Case|Executed" "$TLOG" || true
   mkdir -p "$OUT/$APP-touch"
   xcrun xcresulttool export attachments --path "$OUT/$APP-touch.xcresult" --output-path "$OUT/$APP-touch" || true
   if [ "$touch_ok" -eq 0 ]; then

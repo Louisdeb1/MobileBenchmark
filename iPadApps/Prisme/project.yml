@@ -36,3 +36,26 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.action-games
         MTL_FAST_MATH: YES
         MTL_HEADER_SEARCH_PATHS: "$(SRCROOT)/../Shared/Engine $(SRCROOT)/Sources"
+  PrismeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Prisme
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.louis.prisme.uitests
+        TARGETED_DEVICE_FAMILY: "2"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Prisme
+schemes:
+  PrismeTouch:
+    build:
+      targets:
+        Prisme: [running, testing]
+        PrismeUITests: [testing]
+    test:
+      config: Release
+      targets:
+        - PrismeUITests
