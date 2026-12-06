@@ -42,6 +42,7 @@ enum RaceMedal: Int, Comparable {
 }
 
 /// A time trial beside a station: twelve rings on a rolling loop. The first ring is both start and finish.
+/// Medal paces: bronze 180 m/s on average, silver 235 (the starting Alcyon, boosting well), gold 300 (an engine upgrade or the Mistral).
 struct RaceCourse {
     static let gateRadius: Float = 55
 
@@ -131,7 +132,7 @@ struct RaceCourse {
                 last = p
             }
             out.append(RaceCourse(key: "\(sys.index)-\(i)", station: i, name: RaceCourse.name(for: st.name), gates: gates, length: length,
-                                  gold: length / 320, silver: length / 250, bronze: length / 200))
+                                  gold: length / 300, silver: length / 235, bronze: length / 180))
         }
         return out
     }
@@ -329,7 +330,7 @@ extension AstralGame {
                 b.addGlow(meshes.raceRing, model, color: float4(color, 0), alpha: alpha)
                 guard lit else { continue }
                 // A faint swirl inside the ring to fly through, and beacons chasing round it.
-                b.addGlow(meshes.gateField, modelMatrix(rel, rot, radius * 0.97), color: float4(color * 0.35, 0), alpha: 0.35, mode: 3)
+                b.addGlow(meshes.gateField, modelMatrix(rel, rot, radius * 0.97), color: float4(color * 0.2, 0), alpha: 0.16, mode: 3)
                 for j in 0..<8 {
                     let a = Float(j) / 8 * 2 * .pi
                     let p = rel + rot.act(float3(cos(a), sin(a), 0) * (radius + 3))

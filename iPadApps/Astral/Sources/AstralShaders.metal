@@ -584,7 +584,19 @@ fragment float4 astralLitFragment(ObjVOut in [[stage_in]], constant SpaceUniform
         shine = 0.04;
         gloss = 10.0;
     }
-    float diff = saturate(dot(N, L));
+    float wrap = 0.0;
+    if (mode == 3) {
+        // Whale skin: blotchy mottling and pale scars, a satin sheen, light wrapping round the body.
+        float3 p = in.local * 7.0;
+        float n = fbm(p.zy + p.x * 0.6, 3, 21U) * 0.6 + fbm(p.zx * 2.3 + 4.1, 2, 23U) * 0.4;
+        albedo *= 0.8 + 0.4 * saturate(n * 0.5 + 0.5);
+        float scar = smoothstep(0.3, 0.42, fbm(in.local.zx * float2(5.0, 40.0) + in.local.y * 9.0, 2, 27U));
+        albedo = mix(albedo, float3(0.62, 0.68, 0.74), scar * 0.35 * saturate(in.localN.y + 0.4));
+        shine = 0.12;
+        gloss = 18.0;
+        wrap = 0.45;
+    }
+    float diff = saturate((dot(N, L) + wrap) / (1.0 + wrap));
     float3 H = normalize(L + V);
     float spec = pow(saturate(dot(N, H)), gloss) * shine;
     float3 light = U.starColor.rgb * sh;
@@ -688,12 +700,13 @@ fragment float4 astralSpriteFragment(SpriteVOut in [[stage_in]], constant SpaceU
         float rays = 0.75 + 0.25 * sin(ang * 11.0 + t * 0.07) * sin(ang * 7.0 - t * 0.05);
         a = (exp(-r * 7.0) * 1.6 + exp(-r * 3.2) * 0.45 * rays + exp(-r * 1.6) * 0.08) * smoothstep(1.0, 0.75, r);
     } else if (shape == 4) {
-        // Lens-style four point star (bright beacons).
+        // Lens-style four point star (bright beacons); the spikes die out before the quad's edges.
         float r = length(uv);
         float spikes = exp(-abs(uv.x) * 26.0) * exp(-abs(uv.y) * 2.5) + exp(-abs(uv.y) * 26.0) * exp(-abs(uv.x) * 2.5);
-        a = exp(-r * r * 20.0) + spikes * 0.5;
+        a = exp(-r * r * 20.0) + spikes * 0.5 * smoothstep(1.0, 0.7, max(abs(uv.x), abs(uv.y)));
     } else {
-        a = exp(-dot(uv, uv) * 4.0);
+        // Soft dot, brought down to exactly zero at the rim so a very bright one never shows its square.
+        a = max(exp(-dot(uv, uv) * 4.0) - 0.0183, 0.0) * 1.0187;
     }
     return float4(in.color.rgb * in.color.a * a, 0.0);
 }

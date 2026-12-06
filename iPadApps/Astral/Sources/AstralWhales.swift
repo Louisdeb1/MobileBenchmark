@@ -20,9 +20,10 @@ enum WhaleShape {
     /// The right pectoral fin hinges here.
     static let finRoot = float3(0.2, -0.1, -0.45)
 
-    static let backColor = rgb(0x34508A)
-    static let flankColor = rgb(0x5A82B8)
-    static let bellyColor = rgb(0xD4E0EE)
+    static let backColor = rgb(0x26344F)
+    static let flankColor = rgb(0x4C6788)
+    static let bellyColor = rgb(0xC9D4DF)
+    static let mouthColor = rgb(0x0E1424)
 
     static func radius(_ z: Float) -> Float {
         guard let first = profile.first, let last = profile.last else { return 0 }
@@ -47,13 +48,14 @@ enum WhaleShape {
         let s = sin(theta)
         var c = mixColor(bellyColor, flankColor, smoothstepf(-0.8, -0.15, s))
         c = mixColor(c, backColor, smoothstepf(0.05, 0.65, s))
-        if s < -0.3 && z < 0.2 && j % 2 == 0 { c = scaleColor(c, 1.16) }     // throat pleats
-        if z < -0.6 && abs(s + 0.38) < 0.05 { c = rgb(0x141B30) }            // mouth line
+        if s < -0.45 && z > -0.9 && z < 0.12 && j % 2 == 0 { c = scaleColor(c, 0.74) }   // throat pleats
+        if z < -0.48 && abs(s + 0.383) < 0.05 { c = mouthColor }                         // mouth line
         return c
     }
 
-    /// Smooth skin through rings at the given z, closed at both ends.
-    static func skin(_ b: inout MeshBuilder, rings zs: [Float]) {
+    /// Smooth skin through rings at the given z, closed at both ends. Rings past `inner` (where the next
+    /// segment's skin takes over) are pulled in a little so the joints show no seam.
+    static func skin(_ b: inout MeshBuilder, rings zs: [Float], inner: Float = 9) {
         guard zs.count > 1 else { return }
         let n = 16
         var starts: [UInt32] = []
@@ -66,7 +68,7 @@ enum WhaleShape {
                 let s = sin(theta)
                 let sy: Float = s >= 0 ? 1 : 0.82
                 let normal = simd_normalize(float3(cos(theta) / 1.08, s / sy, -slope))
-                _ = b.addVertex(surface(z, theta), normal, skinColor(theta, z, j))
+                _ = b.addVertex(surface(z, theta, lift: z > inner ? 0.97 : 1), normal, skinColor(theta, z, j))
             }
         }
         for k in 0..<(zs.count - 1) {
@@ -88,11 +90,11 @@ enum WhaleShape {
     }
 
     static func head(_ b: inout MeshBuilder) {
-        skin(&b, rings: [-1.0, -0.97, -0.94, -0.89, -0.84, -0.76, -0.68, -0.59, -0.5, -0.41, -0.32, -0.24, -0.16, -0.08])
+        skin(&b, rings: [-1.0, -0.97, -0.94, -0.89, -0.84, -0.76, -0.68, -0.59, -0.5, -0.41, -0.32, -0.24, -0.16, -0.08], inner: -0.165)
     }
 
     static func body(_ b: inout MeshBuilder) {
-        skin(&b, rings: [-0.16, -0.09, -0.02, 0.05, 0.12, 0.19, 0.26, 0.33, 0.40, 0.48])
+        skin(&b, rings: [-0.16, -0.09, -0.02, 0.05, 0.12, 0.19, 0.26, 0.33, 0.40, 0.48], inner: 0.395)
         // A small dorsal fin.
         let top = radius(0.2)
         let a = float3(0, top * 0.9, 0.08), tip = float3(0, top * 1.5, 0.27), c = float3(0, radius(0.33) * 0.9, 0.33)
@@ -139,16 +141,20 @@ enum WhaleShape {
 
     static let spots: [Spot] = {
         var r: [Spot] = []
-        var z: Float = -0.86
-        while z < 0.93 {
-            let seg = z < WhaleShape.jointA ? 0 : (z < WhaleShape.jointB ? 1 : 2)
-            for side: Float in [-1, 1] {
-                for theta: Float in [-0.2, 0.75] {
-                    let t = side > 0 ? theta : Float.pi - theta
-                    r.append(Spot(position: WhaleShape.surface(z, t, lift: 1.05), segment: seg, wave: z * 6, size: theta < 0 ? 0.034 : 0.026, eye: false))
-                }
+        var rng = SeededRandom(seed: 5150)
+        // Glowing freckles over the back and upper flanks, a few in small clusters, thinning towards the tail.
+        while r.count < 72 {
+            let z = -0.84 + 1.74 * pow(rng.float(), 1.3)
+            let theta = rng.float(-0.5, Float.pi + 0.5)
+            let size = 0.011 + 0.03 * pow(rng.float(), 2.4)
+            let cluster = rng.chance(0.25) ? 3 : 1
+            for k in 0..<cluster {
+                let zz = z + (k == 0 ? 0 : rng.float(-0.025, 0.025))
+                let tt = theta + (k == 0 ? 0 : rng.float(-0.12, 0.12))
+                let seg = zz < WhaleShape.jointA ? 0 : (zz < WhaleShape.jointB ? 1 : 2)
+                r.append(Spot(position: WhaleShape.surface(zz, tt, lift: 1.04), segment: seg, wave: zz * 6 + rng.float(0, 1.2),
+                              size: k == 0 ? size : size * 0.6, eye: false))
             }
-            z += 0.085
         }
         for side: Float in [-1, 1] {
             let t: Float = side > 0 ? 0.12 : Float.pi - 0.12
@@ -208,13 +214,18 @@ final class WhaleHerd {
         loopRadius = Double(rng.float(1300, 1700))
         angularSpeed = 22 / loopRadius
         angle = Double(rng.float(0, 6.28))
-        let sizes: [Float] = [62, 55, 58, 50, 47, 26]
-        let lags: [Double] = [0, 0.12, 0.2, 0.3, 0.38, 0.31]
+        // A loose pod: the lead, four adults round it and a calf tucked in beside its mother (the second whale).
+        let layout: [(lag: Double, radial: Float, height: Float, size: Float)] = [
+            (0, 0, 0, 62), (0.055, -95, 38, 55), (0.085, 110, -32, 58), (0.14, -25, -88, 50), (0.17, 145, 66, 47), (0.068, -50, 4, 26),
+        ]
         var list: [Whale] = []
-        for k in sizes.indices {
-            let calf = k == sizes.count - 1
-            list.append(Whale(lag: lags[k], radial: calf ? 70 : rng.float(-160, 160), height: calf ? -40 : rng.float(-110, 110),
-                              size: sizes[k], phase: rng.float(0, 6.28), beat: calf ? 1.1 : rng.float(0.5, 0.7), bob: rng.float(0, 6.28)))
+        for (k, l) in layout.enumerated() {
+            let calf = k == layout.count - 1
+            let mother: Whale? = list.count > 1 ? list[1] : nil
+            list.append(Whale(lag: l.lag + Double(rng.float(-0.005, 0.005)), radial: l.radial + rng.float(-15, 15),
+                              height: l.height + rng.float(-12, 12), size: l.size,
+                              phase: calf ? (mother?.phase ?? 0) + 0.9 : rng.float(0, 6.28), beat: calf ? 1.1 : rng.float(0.5, 0.7),
+                              bob: calf ? (mother?.bob ?? 0) : rng.float(0, 6.28)))
         }
         whales = list
         var motes: [float4] = []
@@ -271,8 +282,8 @@ extension AstralGame {
                 let a = herd.angle - w.lag
                 let r = Float(herd.loopRadius) + w.radial
                 let ca = Float(cos(a)), sa = Float(sin(a))
-                let bobY = sin(time * 0.21 + w.bob) * 45
-                let bobV = cos(time * 0.21 + w.bob) * 45 * 0.21
+                let bobY = sin(time * 0.21 + w.bob) * 18
+                let bobV = cos(time * 0.21 + w.bob) * 18 * 0.21
                 w.position = herd.center + d3(herd.loop.act(float3(ca * r, w.height + bobY, sa * r)))
                 let speed = r * Float(herd.angularSpeed)
                 let tangent = herd.loop.act(float3(-sa * speed, bobV, ca * speed))
@@ -435,15 +446,15 @@ extension AstralGame {
         let headM = base * Self.hinge(WhaleShape.jointA, -0.035 * sin(w.phase))
         let bodyM = base * Self.hinge(WhaleShape.jointA, 0.07 * sin(w.phase - 0.7))
         let tailM = bodyM * Self.hinge(WhaleShape.jointB, 0.24 * sin(w.phase - 1.6))
-        b.add(meshes.whaleHead, headM)
-        b.add(meshes.whaleBody, bodyM)
-        b.add(meshes.whaleTail, tailM)
+        b.add(meshes.whaleHead, headM, mode: 3)
+        b.add(meshes.whaleBody, bodyM, mode: 3)
+        b.add(meshes.whaleTail, tailM, mode: 3)
         let flap = 0.2 * sin(w.phase * 0.5 + 0.9) - 0.05
         let root = WhaleShape.finRoot
         let finHinge = float4x4(translation: root) * float4x4.rotationZ(flap) * float4x4(translation: -root)
         let finRight = headM * finHinge
-        b.add(meshes.whaleFin, finRight)
-        b.add(meshes.whaleFin, headM * float4x4(scale: float3(-1, 1, 1)) * finHinge)
+        b.add(meshes.whaleFin, finRight, mode: 3)
+        b.add(meshes.whaleFin, headM * float4x4(scale: float3(-1, 1, 1)) * finHinge, mode: 3)
         if dist < 16_000 {
             let glow = 1 + w.song * 2.5
             for spot in WhaleShape.spots {

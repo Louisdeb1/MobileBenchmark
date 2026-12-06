@@ -220,7 +220,7 @@ extension AstralGame {
         player.position = g.position - d3(g.axis * 430) + d3(right * 6)
         player.orientation = simd_quatf.looking(f3(g.position - player.position))
         player.velocity = player.forward * 265
-        player.engine = 1.45
+        player.engine = 1.2
         previousPosition = player.position
         camOrientation = player.orientation
         camZoom = 1.15
@@ -236,19 +236,39 @@ extension AstralGame {
         }
     }
 
-    /// Beside the lead whale, a little ahead of it, looking past it towards the planet.
+    /// A three-quarter view of the pod from a little above the lead whale (low enough for the flukes to read
+    /// edge-on), on the far side from the planet so that the gas giant fills the background.
     private func placeWhaleCamera(r: SpaceRenderer, sys: StarSystem) {
         guard let h = world.herds.first, let lead = h.whales.first else { return }
+        let q = lead.orientation
+        let f = q.forward, u = q.up
         let toPlanet = simd_normalize(f3(sys.bodyPos[h.body] - lead.position))
-        let heading = lead.orientation.forward
-        var across = toPlanet - heading * simd_dot(toPlanet, heading)
-        if simd_length(across) < 0.1 { across = lead.orientation.up }
-        across = simd_normalize(across)
-        let cam = lead.position - d3(across * 290 - heading * 70) + double3(0, 35, 0)
-        let target = lead.position + d3(across * 220 + heading * 20)
+        var side = toPlanet - f * simd_dot(toPlanet, f) - u * simd_dot(toPlanet, u)
+        if simd_length(side) < 0.05 { side = q.right }
+        side = simd_normalize(side)
+        // Swing the camera towards the whale's front as far as the planet stays behind it.
+        var bestScore = -Float.greatestFiniteMagnitude
+        var bestDir = -side
+        for ai in 0...10 {
+            let a = Float(ai) * 0.07
+            for ei in 0...4 {
+                let e = 0.06 + Float(ei) * 0.05
+                let dir = -side * (cos(e) * cos(a)) + f * (cos(e) * sin(a)) + u * sin(e)
+                let gamma = acos(min(1, max(-1, simd_dot(-dir, toPlanet))))
+                let score = a - max(0, gamma - 0.42) * 8 - abs(e - 0.17) * 0.5
+                if score > bestScore {
+                    bestScore = score
+                    bestDir = dir
+                }
+            }
+        }
+        let size = lead.size
+        let cam = lead.position + d3(bestDir * (size * 5.3))
+        // Aim a little behind and below the lead so the rest of the pod comes into frame.
+        let target = lead.position - d3(f * (size * 1.4) + u * (size * 0.6))
         r.camera.position = cam
-        r.camera.orientation = simd_quatf.looking(f3(target - cam))
-        r.camera.fovY = 0.95
+        r.camera.orientation = simd_quatf.looking(f3(target - cam), up: u)
+        r.camera.fovY = 0.92
         r.cameraVelocity = .zero
     }
 
