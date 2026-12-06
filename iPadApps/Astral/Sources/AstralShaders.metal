@@ -601,7 +601,8 @@ fragment float4 astralLitFragment(ObjVOut in [[stage_in]], constant SpaceUniform
     float spec = pow(saturate(dot(N, H)), gloss) * shine;
     float3 light = U.starColor.rgb * sh;
     float fill = 0.05 + 0.05 * saturate(dot(N, V));
-    float3 amb = U.ambient.rgb * (0.7 + 0.3 * N.y) + U.starColor.rgb * fill * 0.12;
+    // A soft fill from the camera keeps dark hulls readable on their shadow side.
+    float3 amb = U.ambient.rgb * (0.7 + 0.3 * N.y) + U.starColor.rgb * fill * 0.2;
     float rim = pow(1.0 - saturate(dot(N, V)), 4.0) * 0.25;
     float3 c = albedo * (light * diff + amb) + light * spec + U.ambient.rgb * rim;
     if (emissive > 0.0) c += albedo * emissive * 4.0;

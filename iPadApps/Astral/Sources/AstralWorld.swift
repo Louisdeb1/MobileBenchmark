@@ -209,11 +209,28 @@ extension AstralGame {
         save.ship = HullModel.mistral.rawValue
         save.paint = 1
         applyStats(refill: true)
-        guard let c = world.courses.first, c.gates.count > 3 else { return }
-        world.run = RaceRun(course: 0, next: 3, passed: 2, time: c.length * 2 / 12 / 265)
+        // A course in sunlight (Port-Aube's lies in Néria's shadow), then a ring with the sun behind the ship
+        // and the station's planet ahead, so the chase camera sees a lit hull against a lit world.
+        func sunlit(_ c: RaceCourse) -> Float {
+            guard let parent = sys.def.stations[c.station].parent else { return 0.6 }
+            let out = simd_normalize(f3(sys.stationPos[c.station] - sys.bodyPos[parent]))
+            return simd_dot(out, simd_normalize(f3(-sys.bodyPos[parent])))
+        }
+        guard let ci = world.courses.indices.max(by: { sunlit(world.courses[$0]) < sunlit(world.courses[$1]) }) else { return }
+        let c = world.courses[ci]
+        guard c.gates.count > 4 else { return }
+        let parent = sys.def.stations[c.station].parent
+        func framing(_ k: Int) -> Float {
+            let g = c.gates[k]
+            let toStar = simd_normalize(f3(-g.position))
+            let toPlanet = parent.map { simd_normalize(f3(sys.bodyPos[$0] - g.position)) } ?? .zero
+            return simd_dot(g.axis, toPlanet) + 0.7 * simd_dot(-g.axis, toStar)
+        }
+        let k = (2..<(c.gates.count - 1)).max(by: { framing($0) < framing($1) }) ?? 3
+        world.run = RaceRun(course: ci, next: k, passed: k - 1, time: c.length * Double(k - 1) / 12 / 265)
         navKind = 6
-        navIndex = 0
-        let g = c.gates[3]
+        navIndex = ci
+        let g = c.gates[k]
         var right = simd_cross(g.axis, float3(0, 1, 0))
         if simd_length(right) < 0.1 { right = float3(1, 0, 0) }
         right = simd_normalize(right)
