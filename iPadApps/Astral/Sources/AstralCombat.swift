@@ -83,7 +83,7 @@ extension AstralGame {
     }
 
     func npcFire(_ s: Ship, at targetPos: double3, targetVelocity: float3) {
-        guard s.fireCooldown <= 0, !s.role.guns.isEmpty else { return }
+        guard s.fireCooldown <= 0, !s.guns.isEmpty else { return }
         let muzzle = s.nextMuzzle()
         let rel = f3(targetPos - muzzle)
         let d = simd_length(rel)
@@ -452,7 +452,7 @@ extension AstralGame {
             var detail: [String] = []
             if take > 0 { detail.append("\(take) × \(l.good.name.lowercased())") }
             // Pirate wrecks sometimes carry a spare missile.
-            if missileCount < Self.missileCapacity && Int.random(in: 0..<100) < 35 {
+            if missileCount < missileCapacity && Int.random(in: 0..<100) < 35 {
                 save.missileStock = missileCount + 1
                 detail.append("+1 missile")
             }

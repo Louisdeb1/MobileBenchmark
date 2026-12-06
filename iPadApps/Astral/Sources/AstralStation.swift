@@ -10,6 +10,7 @@ struct StationView: View {
         case market = "Marché"
         case contracts = "Contrats"
         case shipyard = "Chantier"
+        case hangar = "Hangar"
         case bar = "Comptoir"
         var id: String { rawValue }
 
@@ -18,6 +19,7 @@ struct StationView: View {
             case .market: return "chart.line.uptrend.xyaxis"
             case .contracts: return "doc.text.fill"
             case .shipyard: return "wrench.and.screwdriver.fill"
+            case .hangar: return "airplane"
             case .bar: return "cup.and.saucer.fill"
             }
         }
@@ -36,7 +38,7 @@ struct StationView: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    .frame(maxWidth: 560)
+                    .frame(maxWidth: 720)
                     if let notice = hud.notice {
                         Text(notice)
                             .font(.subheadline.weight(.medium))
@@ -52,6 +54,7 @@ struct StationView: View {
                             case .market: MarketPanel(game: game, info: info, cargoFree: hud.cargoMax - hud.cargoUsed)
                             case .contracts: ContractsPanel(game: game, info: info)
                             case .shipyard: ShipyardPanel(game: game, info: info, credits: hud.credits)
+                            case .hangar: HangarPanel(game: game, info: info, credits: hud.credits)
                             case .bar: BarPanel(info: info, fragments: hud.fragments)
                             }
                         }
@@ -307,7 +310,7 @@ struct ShipyardPanel: View {
             .padding(14)
             .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
 
-            Text("Améliorations de l'Alcyon")
+            Text("Améliorations \(info.shipOf)")
                 .font(.headline)
                 .padding(.top, 6)
             ForEach(info.upgrades) { u in

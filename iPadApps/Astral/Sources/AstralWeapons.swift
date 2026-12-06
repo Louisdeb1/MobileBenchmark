@@ -24,10 +24,11 @@ private func randomUnit() -> float3 {
 /// Missiles and their lock-on, hull debris, engine trails and the combat feedback (hit marks, streaks).
 extension AstralGame {
 
-    static let missileCapacity = 8
+    /// Missile tubes of the current hull.
+    var missileCapacity: Int { stats.missiles }
 
     /// Missiles left in the rack (a new save starts full).
-    var missileCount: Int { save.missileStock ?? Self.missileCapacity }
+    var missileCount: Int { min(save.missileStock ?? missileCapacity, missileCapacity) }
 
     func clearWeapons() {
         missiles.removeAll()
@@ -301,10 +302,10 @@ extension AstralGame {
             let len = simd_length(stretch)
             if len < 0.5 { return }
             if len > 45 { stretch *= 45 / len }
-            let fs = s.role.flameScale
-            for e in s.role.engines {
+            let fs = s.flameScale
+            for e in s.engines {
                 particles.add(Particle(position: s.worldPoint(e), velocity: .zero, life: life, maxLife: life, size: 0.32 * fs,
-                                       grow: 0.8 * fs, color: s.role.flameColor, intensity: intensity * min(power, 1.5),
+                                       grow: 0.8 * fs, color: s.flameColor, intensity: intensity * min(power, 1.5),
                                        shape: .streak, drag: 0, stretch: stretch))
             }
         }

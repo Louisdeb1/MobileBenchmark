@@ -18,13 +18,23 @@ extension AstralGame {
     // MARK: Ship stats
 
     func applyStats(refill: Bool) {
-        stats = ShipStats(levels: save.levels)
+        let model = currentHull
+        stats = ShipStats(levels: save.levels, hull: model)
         player.maxHull = stats.maxHull
         player.maxShield = stats.maxShield
         player.damage = stats.laserDamage
         player.maxSpeed = stats.maxSpeed
         player.turnRate = stats.turnRate
-        player.fireInterval = 0.15
+        player.fireInterval = stats.fireInterval
+        player.name = model.name
+        player.engineMounts = model.engines
+        player.gunMounts = model.guns
+        player.hullRadius = model.radius
+        player.flameSize = model.flameSize
+        player.flameTint = currentLivery.flame
+        player.gunSide = 0
+        hud.shipName = model.name
+        if let stock = save.missileStock, stock > missileCapacity { save.missileStock = missileCapacity }
         if refill {
             player.hull = player.maxHull
             player.shield = player.maxShield

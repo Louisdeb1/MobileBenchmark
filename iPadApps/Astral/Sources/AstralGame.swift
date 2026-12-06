@@ -147,7 +147,7 @@ final class AstralGame {
                 self.renderer = renderer
                 self.meshes = meshes
                 if let saved { self.save = saved }
-                self.stats = ShipStats(levels: self.save.levels)
+                self.stats = ShipStats(levels: self.save.levels, hull: self.currentHull)
                 self.install(baked)
                 self.applyGraphicsSettings()
                 self.audio.start()
@@ -346,14 +346,15 @@ final class AstralGame {
         camZoom = clampf(camZoom * (1 - zoom * 1.5), 0.55, 3)
         camOrientation = simd_slerp(camOrientation, player.orientation, damp(cruiseState == 2 ? 12 : 7, dt))
         let lookRot = camOrientation * simd_quatf(angle: camLook.x, axis: float3(0, 1, 0)) * simd_quatf(angle: camLook.y, axis: float3(1, 0, 0))
-        let offset = lookRot.act(float3(0, 6.5, 30) * camZoom)
+        let hullScale = currentHull.cameraScale
+        let offset = lookRot.act(float3(0, 6.5, 30) * camZoom * hullScale)
         var pos = player.position + d3(offset)
         if shake > 0 {
             shake = max(0, shake - dt * 2.5)
             let j = float3(Float.random(in: -1...1), Float.random(in: -1...1), Float.random(in: -1...1)) * shake * 0.8
             pos += d3(j)
         }
-        let aim = player.position + d3(lookRot.act(float3(0, 3, -45)))
+        let aim = player.position + d3(lookRot.act(float3(0, 3 * hullScale, -45)))
         r.camera.position = pos
         r.camera.orientation = simd_quatf.looking(f3(aim - pos), up: lookRot.up)
         var targetFov: Float = cruiseState == 2 ? 1.2 : (player.engine > 1.2 ? 1.1 : 1.0)
@@ -593,8 +594,15 @@ final class AstralGame {
         let model = modelMatrix(rel, s.orientation, 1)
         switch s.role {
         case .player:
-            b.add(meshes.player, model, mode: 1, panel: 0.9)
-            b.add(meshes.playerGlass, model)
+            let k = currentHull.rawValue
+            if meshes.hulls.indices.contains(k) {
+                let h = meshes.hulls[k]
+                let livery = currentLivery
+                b.add(h.bare, model, mode: 1, panel: 0.9)
+                b.add(h.main, model, tint: livery.mainTint, mode: 1, panel: 0.9)
+                b.add(h.accent, model, tint: livery.accentTint, mode: 1, panel: 0.9)
+                b.add(h.glass, model)
+            }
         case .pirate:
             b.add(meshes.pirate, model, tint: s.leader ? float4(1.15, 0.9, 0.85, 0) : float4(1, 1, 1, 0), mode: 1, panel: 0.8)
         case .police:
@@ -607,9 +615,9 @@ final class AstralGame {
             b.add(meshes.turret, model, mode: 1, panel: 0.6)
         }
         let power = max(s.engine, 0.15)
-        let color = s.role.flameColor
-        let fs = s.role.flameScale
-        for e in s.role.engines {
+        let color = s.flameColor
+        let fs = s.flameScale
+        for e in s.engines {
             let p = rel + s.orientation.act(e)
             let len = (1.5 + power * 7) * fs
             let flame = modelMatrix(p, s.orientation * simd_quatf(angle: .pi / 2, axis: float3(1, 0, 0)), float3(0.9 * fs, len, 0.9 * fs))

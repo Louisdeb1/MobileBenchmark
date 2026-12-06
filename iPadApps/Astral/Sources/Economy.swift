@@ -138,8 +138,8 @@ enum UpgradeKind: Int, CaseIterable {
         return table[self]?[min(max(level, 0), 2)] ?? 0
     }
 
-    func summary(level: Int) -> String {
-        let s = ShipStats(levels: Dictionary(uniqueKeysWithValues: UpgradeKind.allCases.map { ($0, $0 == self ? level : 0) }))
+    func summary(level: Int, hull: HullModel = .alcyon) -> String {
+        let s = ShipStats(levels: Dictionary(uniqueKeysWithValues: UpgradeKind.allCases.map { ($0, $0 == self ? level : 0) }), hull: hull)
         switch self {
         case .lasers: return "\(Int(s.laserDamage)) dégâts par tir"
         case .shield: return "\(Int(s.maxShield)) points de bouclier"
@@ -160,17 +160,31 @@ struct ShipStats {
     var turnRate: Float
     var cargo: Int
     var cruiseMax: Float
+    var fireInterval: Float
+    var missiles: Int
 
-    init(levels: [UpgradeKind: Int]) {
+    /// Upgrade levels on top of a hull's own traits.
+    init(levels: [UpgradeKind: Int], hull: HullModel = .alcyon) {
         func l(_ k: UpgradeKind) -> Int { min(max(levels[k] ?? 0, 0), 2) }
+        let t = hull.traits
+        let baseCargo: Int = [20, 45, 90][l(.cargo)]
         laserDamage = [9, 15, 24][l(.lasers)]
         maxShield = [100, 170, 280][l(.shield)]
         maxHull = [100, 160, 250][l(.hull)]
         maxSpeed = [210, 250, 300][l(.engine)]
         accel = [75, 95, 120][l(.engine)]
         turnRate = [1.3, 1.5, 1.75][l(.engine)]
-        cargo = [20, 45, 90][l(.cargo)]
         cruiseMax = [120_000, 220_000, 350_000][l(.cruise)]
+        laserDamage *= t.laser
+        maxShield *= t.shield
+        maxHull *= t.hull
+        maxSpeed *= t.speed
+        accel *= t.accel
+        turnRate *= t.turn
+        cruiseMax *= t.cruise
+        cargo = Int((Float(baseCargo) * t.cargo).rounded())
+        fireInterval = t.fireInterval
+        missiles = t.missiles
     }
 }
 

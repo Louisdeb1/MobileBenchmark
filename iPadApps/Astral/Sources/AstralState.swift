@@ -96,6 +96,35 @@ struct UpgradeRow: Identifiable, Equatable {
     var next: String?
 }
 
+/// One line of a ship's sheet in the hangar: label, value and a 0…1 bar.
+struct HullStat: Identifiable, Equatable {
+    var id: String { label }
+    var label: String
+    var value: String
+    var fraction: Double
+}
+
+struct HullRow: Identifiable, Equatable {
+    var id: Int { model.rawValue }
+    var model: HullModel
+    var owned: Bool
+    var current: Bool
+    var price: Int
+    var stats: [HullStat]
+}
+
+struct LiveryRow: Identifiable, Equatable {
+    var id: Int
+    var name: String
+    var main: UInt32
+    var accent: UInt32
+    var price: Int
+    var owned: Bool
+    var current: Bool
+    var trophy: Bool
+    var requirement: String?
+}
+
 struct StationInfo: Equatable {
     var name: String
     var kind: String
@@ -110,6 +139,10 @@ struct StationInfo: Equatable {
     var rumor: String?
     var rumorRelic: String?
     var canTrade: Bool
+    var hulls: [HullRow] = []
+    var liveries: [LiveryRow] = []
+    /// « de l'Alcyon », « du Bastion »…
+    var shipOf = "de l'Alcyon"
 }
 
 // MARK: Map
@@ -185,6 +218,7 @@ final class AstralHUDState: ObservableObject {
     @Published var killMarker: Double = 0
 
     @Published var station: StationInfo?
+    @Published var shipName = "Alcyon"
     @Published var notice: String?
     @Published var map: MapInfo?
     @Published var deathText = ""
@@ -256,6 +290,10 @@ struct AstralSave: Codable {
     // Added after release: optional so older saves still load.
     var missileStock: Int?
     var leviathanDefeated: Bool?
+    var ship: Int?              // HullModel raw value
+    var fleet: [Int]?           // hulls bought
+    var paint: Int?             // index in Livery.all
+    var paints: [Int]?          // liveries bought
 
     static var url: URL? {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("astral-sauvegarde.json")

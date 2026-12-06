@@ -60,6 +60,13 @@ final class Ship {
     var weaponTimer: Float = 3
     var escortTimer: Float = 30
 
+    // The player's hull layout (nil: the role's own).
+    var engineMounts: [float3]?
+    var gunMounts: [float3]?
+    var hullRadius: Float?
+    var flameTint: float3?
+    var flameSize: Float?
+
     init(role: ShipRole, faction: Faction, name: String, position: double3, orientation: simd_quatf) {
         self.role = role
         self.faction = faction
@@ -69,7 +76,11 @@ final class Ship {
     }
 
     var forward: float3 { orientation.forward }
-    var radius: Float { role.radius }
+    var radius: Float { hullRadius ?? role.radius }
+    var engines: [float3] { engineMounts ?? role.engines }
+    var guns: [float3] { gunMounts ?? role.guns }
+    var flameColor: float3 { flameTint ?? role.flameColor }
+    var flameScale: Float { flameSize ?? role.flameScale }
     var speed: Float { simd_length(velocity) }
 
     /// Applies damage to the shield, then the hull. Returns true when the ship is destroyed.
@@ -124,7 +135,7 @@ final class Ship {
 
     /// Next gun muzzle (alternating sides).
     func nextMuzzle() -> double3 {
-        let guns = role.guns
+        let guns = self.guns
         guard !guns.isEmpty else { return position }
         gunSide = (gunSide + 1) % guns.count
         return worldPoint(guns[gunSide])

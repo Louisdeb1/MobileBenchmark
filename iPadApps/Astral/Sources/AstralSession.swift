@@ -191,9 +191,9 @@ extension AstralGame {
         save.marketTime[key] = save.playTime
         hud.notice = nil
         completeContracts(at: i, sys: sys)
-        if missileCount < Self.missileCapacity {
-            save.missileStock = Self.missileCapacity
-            let line = "Soute à missiles rechargée : \(Self.missileCapacity) missiles.".frenchSpacing
+        if missileCount < missileCapacity {
+            save.missileStock = missileCapacity
+            let line = "Soute à missiles rechargée : \(missileCapacity) missiles.".frenchSpacing
             hud.notice = [hud.notice, line].compactMap { $0 }.joined(separator: "\n")
         }
         learnRumor(sys)
@@ -280,13 +280,14 @@ extension AstralGame {
             return MarketRow(good: g, buy: q.buy, sell: q.sell, stock: q.stock, held: save.cargo[g.rawValue],
                              produced: q.produced, wanted: q.wanted)
         }
+        let hullModel = currentHull
         let ups = UpgradeKind.allCases.map { k -> UpgradeRow in
             let level = k.rawValue < save.upgrades.count ? save.upgrades[k.rawValue] : 0
             let next: Int? = level < UpgradeKind.maxLevel ? level + 1 : nil
             return UpgradeRow(kind: k, level: level, price: next.map { k.price(toLevel: $0) },
-                              current: k.summary(level: level), next: next.map { k.summary(level: $0) })
+                              current: k.summary(level: level, hull: hullModel), next: next.map { k.summary(level: $0, hull: hullModel) })
         }
-        hud.station = StationInfo(
+        var info = StationInfo(
             name: st.name, kind: st.kind.label, blurb: st.blurb.frenchSpacing, systemName: sys.def.name,
             market: rows, upgrades: ups,
             repairCost: Int(((player.maxHull - player.hull) * 6).rounded(.up)),
@@ -294,6 +295,10 @@ extension AstralGame {
             offers: stationOffers, active: save.missions,
             rumor: stationRumor?.text.frenchSpacing, rumorRelic: stationRumor?.title,
             canTrade: true)
+        info.hulls = hangarRows()
+        info.liveries = liveryRows()
+        info.shipOf = hullModel.ofName
+        hud.station = info
     }
 
     private func notice(_ text: String, ok: Bool) {

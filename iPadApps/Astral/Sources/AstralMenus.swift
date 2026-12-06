@@ -196,7 +196,7 @@ struct DeathView: View {
         ZStack {
             Color.black.opacity(0.45).ignoresSafeArea()
             VStack(spacing: 18) {
-                Text("Alcyon détruit")
+                Text("\(hud.shipName) détruit")
                     .font(.system(size: 54, weight: .light, design: .serif))
                 Text(hud.deathText)
                     .font(.title3)

@@ -3,7 +3,7 @@ import simd
 
 /// Mesh indices registered in the renderer's batch.
 struct AstralMeshes {
-    var player = 0, playerGlass = 0
+    var hulls: [PaintedHull] = []
     var pirate = 0, police = 0, trader = 0
     var flame = 0, glowBall = 0
     var station = 0, stationRing = 0, stationLights = 0
@@ -111,8 +111,16 @@ enum AstralMeshFactory {
             build(&b)
             return batch.register(GPUMesh(gpu: gpu, builder: b, label: label))
         }
-        m.player = reg("Alcyon", playerHull)
-        m.playerGlass = reg("Verrière", playerGlass)
+        for h in HullModel.allCases {
+            var p = PaintBuilder()
+            h.build(&p)
+            var painted = PaintedHull()
+            painted.bare = batch.register(GPUMesh(gpu: gpu, builder: p.bare, label: h.name + " métal"))
+            painted.main = batch.register(GPUMesh(gpu: gpu, builder: p.main, label: h.name + " peinture"))
+            painted.accent = batch.register(GPUMesh(gpu: gpu, builder: p.accent, label: h.name + " liseré"))
+            painted.glass = batch.register(GPUMesh(gpu: gpu, builder: p.glass, label: h.name + " verrière"))
+            m.hulls.append(painted)
+        }
         m.pirate = reg("Écorcheur", pirateHull)
         m.police = reg("Vigile", policeHull)
         m.trader = reg("Cargo", traderHull)
@@ -166,53 +174,6 @@ enum AstralMeshFactory {
     }
 
     // MARK: Ships
-
-    static func playerHull(_ b: inout MeshBuilder) {
-        let hull = rgb(0xD8DDE4), dark = rgb(0x3A424C), accent = rgb(0x2E6FD8), stripe = rgb(0xF2A23A)
-        // Fuselage: tapered nose to a wide tail.
-        let nose = float3(0, 0, -10), top = float3(0, 1.6, 2), bottom = float3(0, -1.2, 2)
-        let lt = float3(-2.2, 0.4, 7.5), rt = float3(2.2, 0.4, 7.5), lb = float3(-2.0, -0.9, 7.5), rb = float3(2.0, -0.9, 7.5)
-        let tail = float3(0, 1.2, 8.2)
-        let c = float3(0, 0, 2)
-        b.addTriangle(nose, top, lt, color: hull, inside: c)
-        b.addTriangle(nose, rt, top, color: hull, inside: c)
-        b.addTriangle(nose, lb, bottom, color: dark, inside: c)
-        b.addTriangle(nose, bottom, rb, color: dark, inside: c)
-        b.addTriangle(nose, lt, lb, color: hull, inside: c)
-        b.addTriangle(nose, rb, rt, color: hull, inside: c)
-        b.addTriangle(top, tail, lt, color: hull, inside: c)
-        b.addTriangle(top, rt, tail, color: hull, inside: c)
-        b.addTriangle(lt, tail, rt, color: dark, inside: c)
-        b.addTriangle(lb, rb, bottom, color: dark, inside: c)
-        b.addTriangle(lt, rt, rb, color: dark, inside: c)
-        b.addTriangle(lt, rb, lb, color: dark, inside: c)
-        // Swept wings with accent tips.
-        for s: Float in [-1, 1] {
-            let root0 = float3(1.6 * s, -0.2, -1), root1 = float3(2.0 * s, -0.2, 6.5)
-            let tip0 = float3(8.0 * s, -0.6, 5.0), tip1 = float3(8.4 * s, -0.6, 7.2)
-            b.addQuad(root0, tip0, tip1, root1, normal: float3(0, 1, 0), color: hull)
-            b.addQuad(root0 + float3(0, -0.35, 0), tip0 + float3(0, -0.3, 0), tip1 + float3(0, -0.3, 0), root1 + float3(0, -0.35, 0),
-                      normal: float3(0, -1, 0), color: dark)
-            b.addBox(center: float3(8.2 * s, -0.4, 6.1), size: float3(0.6, 0.7, 2.6), color: accent)
-            b.addBox(center: float3(4.6 * s, -0.4, -2.5), size: float3(0.4, 0.4, 4), color: dark)
-            b.addBox(center: float3(4.0 * s, -0.25, 3.4), size: float3(3.2, 0.12, 0.5), color: stripe)
-            // Engine nacelles.
-            b.transform = float4x4(translation: float3(2.4 * s, 0.2, 9.0)) * float4x4.rotationX(.pi / 2)
-            b.addCylinder(base: float3(0, -4, 0), height: 4, r0: 1.0, r1: 1.2, segments: 10, color: dark)
-            b.addCylinder(base: float3(0, -0.2, 0), height: 0.4, r0: 1.25, r1: 0.9, segments: 10, color: rgb(0x1A1E22))
-            b.transform = .identity
-        }
-        // Dorsal fin.
-        b.addTriangle(float3(0, 1.4, 3), float3(0, 3.4, 7.6), float3(0, 1.2, 8), color: accent, inside: float3(1, 2, 6))
-        b.addTriangle(float3(0, 1.4, 3), float3(0, 3.4, 7.6), float3(0, 1.2, 8), color: accent, inside: float3(-1, 2, 6))
-    }
-
-    static func playerGlass(_ b: inout MeshBuilder) {
-        let glass = rgb(0x7FC4FF, emissive: 0.35)
-        let c = float3(0, 0.6, -2)
-        b.addTriangle(float3(0, 0.3, -6.5), float3(-0.9, 1.0, -1.5), float3(0, 1.75, -0.5), color: glass, inside: c)
-        b.addTriangle(float3(0, 0.3, -6.5), float3(0, 1.75, -0.5), float3(0.9, 1.0, -1.5), color: glass, inside: c)
-    }
 
     static func pirateHull(_ b: inout MeshBuilder) {
         let rust = rgb(0x7A3A26), dark = rgb(0x2A2420), red = rgb(0xC0302A), spike = rgb(0x9A8A7A)
