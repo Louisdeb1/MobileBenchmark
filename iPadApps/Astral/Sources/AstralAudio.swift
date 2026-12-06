@@ -50,6 +50,8 @@ final class AstralAudio {
     // Audio thread state.
     private var voices: [Voice] = []
     private var bursts: [NoiseBurst] = []
+    /// Voices playing at the start of the last buffer, read by the game thread under the lock.
+    private var voiceCount = 0
     private var seed: UInt32 = 777
     private var time: Float = 0
     private var enginePhase: Float = 0, enginePhase2: Float = 0
@@ -95,7 +97,7 @@ final class AstralAudio {
         let k = effectsVolume * gain
         guard k > 0.001 else { return }
         lock.lock()
-        if voices.count + pending.count < 64 {
+        if voiceCount + pending.count < 64 {
             pending += v.map { var x = $0; x.amp *= k; return x }
         }
         pendingNoise += n.map { var x = $0; x.amp *= k; return x }
@@ -302,6 +304,7 @@ final class AstralAudio {
         lock.lock()
         if !pending.isEmpty { voices += pending; pending.removeAll() }
         if !pendingNoise.isEmpty { bursts += pendingNoise; pendingNoise.removeAll() }
+        voiceCount = voices.count
         lock.unlock()
         let dt = 1 / sampleRate
         let twoPi: Float = 2 * .pi
