@@ -220,7 +220,7 @@ extension AstralGame {
         player.position = g.position - d3(g.axis * 430) + d3(right * 6)
         player.orientation = simd_quatf.looking(f3(g.position - player.position))
         player.velocity = player.forward * 265
-        player.engine = 1.2
+        player.engine = 1.0
         previousPosition = player.position
         camOrientation = player.orientation
         camZoom = 1.15

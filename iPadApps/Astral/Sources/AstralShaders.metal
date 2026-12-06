@@ -590,11 +590,11 @@ fragment float4 astralLitFragment(ObjVOut in [[stage_in]], constant SpaceUniform
         float3 p = in.local * 7.0;
         float n = fbm(p.zy + p.x * 0.6, 3, 21U) * 0.6 + fbm(p.zx * 2.3 + 4.1, 2, 23U) * 0.4;
         albedo *= 0.8 + 0.4 * saturate(n * 0.5 + 0.5);
-        float scar = smoothstep(0.3, 0.42, fbm(in.local.zx * float2(5.0, 40.0) + in.local.y * 9.0, 2, 27U));
-        albedo = mix(albedo, float3(0.62, 0.68, 0.74), scar * 0.35 * saturate(in.localN.y + 0.4));
-        shine = 0.12;
-        gloss = 18.0;
-        wrap = 0.45;
+        float scar = smoothstep(0.34, 0.46, fbm(in.local.zx * float2(5.0, 40.0) + in.local.y * 9.0, 2, 27U));
+        albedo = mix(albedo, float3(0.3, 0.34, 0.38), scar * 0.25 * saturate(in.localN.y + 0.4));
+        shine = 0.05;
+        gloss = 14.0;
+        wrap = 0.3;
     }
     float diff = saturate((dot(N, L) + wrap) / (1.0 + wrap));
     float3 H = normalize(L + V);

@@ -20,9 +20,9 @@ enum WhaleShape {
     /// The right pectoral fin hinges here.
     static let finRoot = float3(0.2, -0.1, -0.45)
 
-    static let backColor = rgb(0x26344F)
-    static let flankColor = rgb(0x4C6788)
-    static let bellyColor = rgb(0xC9D4DF)
+    static let backColor = rgb(0x1B2537)
+    static let flankColor = rgb(0x354862)
+    static let bellyColor = rgb(0xA2AEBB)
     static let mouthColor = rgb(0x0E1424)
 
     static func radius(_ z: Float) -> Float {

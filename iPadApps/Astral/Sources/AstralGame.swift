@@ -621,12 +621,14 @@ final class AstralGame {
         let power = max(s.engine, 0.15)
         let color = s.flameColor
         let fs = s.flameScale
+        // Hulls with three or four nozzles share out the glow, so they shine no brighter than a twin-engine fighter.
+        let share = min(1, 2 / Float(max(s.engines.count, 1)))
         for e in s.engines {
             let p = rel + s.orientation.act(e)
-            let len = (1.5 + power * 7) * fs
+            let len = (1.5 + power * 5.5) * fs
             let flame = modelMatrix(p, s.orientation * simd_quatf(angle: .pi / 2, axis: float3(1, 0, 0)), float3(0.9 * fs, len, 0.9 * fs))
-            b.addGlow(meshes.flame, flame, color: float4(color * (1.2 + power * 1.6), 0), alpha: 0.9)
-            r.sprites.append(SpriteInstance(posSize: float4(p, (1.6 + power * 1.4) * fs), color: float4(color, 1.2 + power),
+            b.addGlow(meshes.flame, flame, color: float4(color * (1.1 + power * 1.3) * (0.5 + 0.5 * share), 0), alpha: 0.9)
+            r.sprites.append(SpriteInstance(posSize: float4(p, (1.5 + power * 1.0) * fs), color: float4(color, (1.0 + power * 0.7) * share),
                                             axis: float4(0, 0, 0, SpriteShape.dot.rawValue)))
         }
         if s.role == .dreadnought {
