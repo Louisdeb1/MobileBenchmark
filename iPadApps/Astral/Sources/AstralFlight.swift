@@ -98,6 +98,8 @@ extension AstralGame {
                 return NavTarget(position: p, name: m.title, detail: "Dernière position connue", symbol: m.kind.symbol, arrive: 2500)
             }
             return nil
+        case 5, 6:
+            return worldNavTarget(kind: navKind, index: navIndex)
         default:
             return nil
         }
@@ -291,6 +293,11 @@ extension AstralGame {
         if autopilot {
             autopilot = false
             showToast("Pilote automatique coupé", symbol: "hand.raised.fill")
+            return
+        }
+        if world.run != nil {
+            audio.deny()
+            showToast("Pilotage manuel", "Le pilote automatique est interdit pendant une course.", symbol: "flag.checkered", tone: .warning)
             return
         }
         guard let nav = navTarget(sys: sys) else {
@@ -668,6 +675,9 @@ extension AstralGame {
             prompt = PromptInfo(title: relic.name, action: "Maintenez pour scanner", symbol: "dot.radiowaves.left.and.right",
                                 progress: Double(scanProgress))
             if scanProgress >= 1 { collectFragment(sys: sys) }
+        } else if let p = worldPrompt(dt: dt) {
+            scanProgress = 0
+            prompt = p
         } else {
             scanProgress = 0
             for (i, g) in sys.def.gates.enumerated() where simd_length(player.position - sys.gatePos[i]) < 4000 {

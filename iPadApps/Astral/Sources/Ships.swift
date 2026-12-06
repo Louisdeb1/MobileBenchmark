@@ -58,6 +58,7 @@ final class Ship {
     weak var mount: Ship?           // the hull a turret is bolted to
     var mountOffset = float3.zero   // turret position in the mount's ship space
     var weaponTimer: Float = 3
+    var missileRack = 0             // missiles a pirate still carries
     var escortTimer: Float = 30
 
     // The player's hull layout (nil: the role's own).

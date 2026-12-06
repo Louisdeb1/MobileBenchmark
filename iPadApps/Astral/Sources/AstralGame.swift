@@ -30,6 +30,7 @@ final class AstralGame {
     let particles = ParticleSystem()
     var loot: [Loot] = []
     let field = AsteroidField()
+    let world = AstralWorld()
 
     // Flight.
     var throttleSet: Float = 0
@@ -198,6 +199,7 @@ final class AstralGame {
         if !save.visited.contains(baked.index) { save.visited.append(baked.index) }
         ambushTimer = Float.random(in: 60...120)
         trafficTimer = 2
+        setUpWorld(sys: sys)
     }
 
     func applyGraphicsSettings() {
@@ -286,6 +288,7 @@ final class AstralGame {
             updateWrecks(dt: simDt)
             emitEngineTrails(dt: simDt)
             particles.update(dt: simDt)
+            updateWorld(dt: simDt, sys: sys)
             if hud.overlay == .none && docked == nil { updateSpawns(dt: simDt, sys: sys) }
         }
         field.update(camera: r.camera.position)
@@ -583,6 +586,7 @@ final class AstralGame {
             }
         }
 
+        drawWorld(r: r, cam: cam)
         particles.appendSprites(to: &r.sprites, camera: cam)
         appendWarpTunnel(r: r)
     }
@@ -664,7 +668,16 @@ final class AstralGame {
         audio.engine = flying ? min(1.5, player.engine) : 0.05
         audio.cruise = flying && cruiseState == 2 ? min(1, cruiseSpeed / 60_000 + 0.3) : 0
         audio.alarm = flying && player.hull / max(player.maxHull, 1) < 0.25
-        audio.music = hud.overlay == .title || hud.overlay == .station ? 0.9 : (hostileNear > 0 ? 0.3 : 0.6)
+        // Drums and bass come in under fire, in a fleet battle, and softer during a race.
+        let battle = world.event?.kind == .battle
+        var combat: Float = 0
+        if flying && (hostileNear > 0 || battle) {
+            combat = hud.boss != nil ? 1 : 0.8
+        } else if flying && world.run != nil {
+            combat = 0.5
+        }
+        audio.combat = combat
+        audio.music = hud.overlay == .title || hud.overlay == .station ? 0.9 : (combat > 0 ? 0.3 : 0.6)
     }
 
     // MARK: Screenshots
@@ -674,6 +687,10 @@ final class AstralGame {
         let i = ShotMode.index ?? 1
         if i == 4 || i == 5 {
             setUpShotScene(i, r: r, sys: sys)
+        } else if i == 6 || i == 7 {
+            setUpWorldShot(i, r: r, sys: sys)
+        } else if i == 8 || i == 9 {
+            setUpHangarShot()
         } else if i == 3 {
             r.camera.position = double3(2_300_000, 380_000, 900_000)
             r.camera.orientation = simd_quatf.looking(f3(-r.camera.position) + float3(0, -20_000, 0))

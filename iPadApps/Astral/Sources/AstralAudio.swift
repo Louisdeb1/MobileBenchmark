@@ -1,13 +1,15 @@
 import AVFoundation
 import Foundation
 
-/// Procedural audio: engine drone, cruise roar, lasers, explosions, alarms and slow ambient music.
+/// Procedural audio: engine drone, cruise roar, lasers, explosions, alarms, slow ambient music,
+/// and a drum-and-bass layer that comes in during fights and races.
 final class AstralAudio {
     // Levels written by the game (main thread), read by the audio thread.
     var engine: Float = 0          // 0…1.5
     var cruise: Float = 0          // 0…1
     var alarm = false
     var music: Float = 0.6
+    var combat: Float = 0          // 0…1: drums and bass
     var musicVolume: Float = 1
     var effectsVolume: Float = 1
     var master: Float = 0.9
@@ -56,6 +58,12 @@ final class AstralAudio {
     private var musicTimer: Float = 3
     private var chordIndex = 0
     private var smoothEngine: Float = 0, smoothCruise: Float = 0, smoothMusic: Float = 0, smoothAlarm: Float = 0
+    private var smoothCombat: Float = 0
+    private var clock: Double = 0          // seconds of audio rendered, for the sequencer
+    private var nextStep: Double = 0
+    private var step = 0
+    private static let roots: [Float] = [110, 98, 130.8, 87.3]
+    private static let stabScale: [Float] = [2, 2.4, 3, 3.6, 4]
 
     func start() {
         guard !started else { return }
@@ -230,6 +238,50 @@ final class AstralAudio {
                  NoiseBurst(amp: 0.2, decay: 0.06, duration: 0.15, cutoff: 0.5)])
     }
 
+    // MARK: Whales and races
+
+    /// A whale call: two or three long gliding moans with a slow vibrato, sometimes a high whistle.
+    func whaleSong(volume: Float = 1) {
+        var v: [Voice] = []
+        var delay: Float = 0
+        for _ in 0..<Int.random(in: 2...3) {
+            let f = Float.random(in: 70...190)
+            let len = Float.random(in: 1.6...2.8)
+            v.append(Voice(freq: f, sweep: Float.random(in: -40...70) / len, amp: 0.075, attack: 0.5, decay: len * 0.7,
+                           duration: len + 0.8, harmonic: 0.55, delay: delay, vibratoRate: Float.random(in: 3...5), vibratoDepth: f * 0.025))
+            delay += len * Float.random(in: 0.55...0.9)
+        }
+        if Bool.random() {
+            let f = Float.random(in: 600...900)
+            v.append(Voice(freq: f, sweep: Float.random(in: -220...180), amp: 0.025, attack: 0.25, decay: 0.9, duration: 1.6,
+                           harmonic: 0.05, delay: delay * 0.6, vibratoRate: 6, vibratoDepth: 12))
+        }
+        enqueue(v, [NoiseBurst(amp: 0.025, decay: 1.5, duration: 3, cutoff: 0.01)], gain: volume)
+    }
+
+    func raceStart() {
+        let notes: [Float] = [523.3, 523.3, 784]
+        enqueue(notes.enumerated().map { i, f in
+            Voice(freq: f, amp: 0.06, decay: i == 2 ? 0.35 : 0.08, duration: i == 2 ? 0.7 : 0.15, harmonic: 0.2, delay: Float(i) * 0.12, square: 0.2)
+        })
+    }
+
+    /// Each ring rings a little higher than the last.
+    func raceGate(_ n: Int) {
+        let f: Float = 660 * pow(1.06, Float(min(n, 12)))
+        enqueue([Voice(freq: f, amp: 0.05, decay: 0.12, duration: 0.25, harmonic: 0.2),
+                 Voice(freq: f * 1.5, amp: 0.035, decay: 0.16, duration: 0.3, harmonic: 0.1, delay: 0.05)])
+    }
+
+    /// Fanfare at the finish: the better the medal, the longer the run up.
+    func raceFinish(_ medal: Int) {
+        let notes: [Float] = [523.3, 659.3, 784, 1046.5, 1318.5]
+        let count = 2 + max(0, min(medal, 3))
+        enqueue(notes.prefix(count).enumerated().map { i, f in
+            Voice(freq: f, amp: 0.055, attack: 0.01, decay: 0.5, duration: 1.0, harmonic: 0.25, delay: Float(i) * 0.09)
+        })
+    }
+
     /// A quick rising arpeggio, higher with each kill of a streak.
     func streak(_ n: Int) {
         let base: Float = 660 * pow(1.12, Float(min(n, 6) - 2))
@@ -331,8 +383,12 @@ final class AstralAudio {
             }
             out[i] = tanh(s * master)
         }
+        // Keep the phase clock small: Float loses its sixteenths of a millisecond after a few minutes.
+        if time >= 64 { time -= 64 }
         // Music: slow pads in a minor mode, a sparse high melody.
         let bufferTime = Float(count) * dt
+        clock += Double(count) / Double(sampleRate)
+        sequenceCombat(bufferTime: bufferTime)
         musicTimer -= bufferTime
         if musicTimer <= 0 {
             musicTimer = Float.random(in: 2.4...5.0)
@@ -352,6 +408,58 @@ final class AstralAudio {
                     voices.append(Voice(freq: note, amp: 0.018 * m, attack: 0.05, decay: 1.8, duration: 4, harmonic: 0.1))
                 }
             }
+        }
+    }
+
+    /// Schedules the sixteenths of the combat groove that fall within the next buffers, at their exact times.
+    private func sequenceCombat(bufferTime: Float) {
+        smoothCombat += (combat * musicVolume - smoothCombat) * min(1, bufferTime * 0.7)
+        guard smoothCombat > 0.02 else { return }
+        let sixteenth = 60.0 / 132.0 / 4.0
+        if nextStep < clock {
+            // (Re)start on a downbeat.
+            nextStep = clock + 0.02
+            step = 0
+        }
+        while nextStep < clock + Double(bufferTime) * 2 {
+            playStep(step, delay: Float(nextStep - clock), level: smoothCombat)
+            step = (step + 1) % 32
+            nextStep += sixteenth
+        }
+    }
+
+    /// One sixteenth of a two-bar groove: kick, snare, hats, a growling bass on the chord root and a few stabs.
+    private func playStep(_ i: Int, delay: Float, level c: Float) {
+        guard voices.count < 56 else { return }
+        let s = i % 16
+        if i == 0 && Float.random(in: 0...1) < 0.5 { chordIndex = (chordIndex + 1) % Self.roots.count }
+        let root = Self.roots[chordIndex % Self.roots.count]
+        switch s {
+        case 0, 6, 8, 11:
+            voices.append(Voice(freq: 150, sweep: -620, amp: 0.2 * c, attack: 0.002, decay: 0.11, duration: 0.22, harmonic: 0.15, delay: delay))
+        default:
+            break
+        }
+        if s == 4 || s == 12 {
+            bursts.append(NoiseBurst(amp: 0.075 * c, decay: 0.09, duration: 0.2, cutoff: 0.45, delay: delay))
+            voices.append(Voice(freq: 200, sweep: -160, amp: 0.05 * c, attack: 0.002, decay: 0.06, duration: 0.12, harmonic: 0.3, delay: delay))
+        }
+        if s % 2 == 1 {
+            bursts.append(NoiseBurst(amp: (s % 4 == 3 ? 0.03 : 0.018) * c, decay: 0.018, duration: 0.05, cutoff: 0.92, delay: delay))
+        }
+        switch s {
+        case 0, 3, 6, 8, 10, 14:
+            let f = root * (s == 10 ? 0.75 : 0.5)
+            voices.append(Voice(freq: f, amp: 0.075 * c, attack: 0.006, decay: 0.14, duration: 0.24, harmonic: 0.7, delay: delay, square: 0.35))
+        default:
+            break
+        }
+        switch i {
+        case 2, 7, 13, 18, 23, 29:
+            let f = root * Self.stabScale[Int.random(in: 0..<Self.stabScale.count)]
+            voices.append(Voice(freq: f, amp: 0.028 * c, attack: 0.004, decay: 0.09, duration: 0.18, harmonic: 0.2, delay: delay, square: 0.25))
+        default:
+            break
         }
     }
 }

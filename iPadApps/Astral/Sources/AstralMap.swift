@@ -180,7 +180,7 @@ struct SystemMapCanvas: View {
                                  pixelRadius: item.radius * scale)
                     }
                     .buttonStyle(.plain)
-                    .position(x: center.x + CGFloat(item.x * scale), y: center.y + CGFloat(item.z * scale))
+                    .position(x: center.x + CGFloat(item.x * scale + item.nudgeX), y: center.y + CGFloat(item.z * scale + item.nudgeY))
                     .accessibilityLabel("\(item.name), \(item.detail)")
                 }
                 Image(systemName: "location.north.fill")
@@ -241,7 +241,7 @@ struct MapGlyph: View {
 
     private var showsLabel: Bool {
         switch item.kind {
-        case .moon, .mission: return selected
+        case .moon, .mission, .whales, .race: return selected
         default: return true
         }
     }
@@ -282,6 +282,15 @@ struct MapGlyph: View {
         case .mission:
             Image(systemName: "scope")
                 .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(item.color)
+        case .whales:
+            Image(systemName: "water.waves")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(item.color)
+                .shadow(color: item.color.opacity(0.8), radius: 4)
+        case .race:
+            Image(systemName: "flag.checkered")
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(item.color)
         }
     }

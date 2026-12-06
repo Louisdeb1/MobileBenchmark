@@ -14,6 +14,8 @@ struct AstralMeshes {
     var ore = 0, crystal = 0, canister = 0
     var leviathan = 0, turret = 0, missile = 0, bubble = 0
     var debris: [Int] = []
+    var whaleHead = 0, whaleBody = 0, whaleTail = 0, whaleFin = 0
+    var raceRing = 0
 }
 
 /// Ship roles; each has its own hull mesh and engine layout (ship space: nose towards -Z, up +Y, metres).
@@ -170,6 +172,11 @@ enum AstralMeshFactory {
         for v in 0..<4 {
             m.debris.append(reg("Débris \(v)") { debrisShard(&$0, variant: v) })
         }
+        m.whaleHead = reg("Baleine tête") { WhaleShape.head(&$0) }
+        m.whaleBody = reg("Baleine corps") { WhaleShape.body(&$0) }
+        m.whaleTail = reg("Baleine queue") { WhaleShape.tail(&$0) }
+        m.whaleFin = reg("Baleine nageoire") { WhaleShape.fin(&$0) }
+        m.raceRing = reg("Anneau de course") { RaceCourse.ringMesh(&$0) }
         return m
     }
 

@@ -130,6 +130,10 @@ extension AstralGame {
     /// Scripted beats of the battle shot, timed in simulation time (a slow simulator only stretches them),
     /// then the scene freezes for the capture.
     func updateShotScene(dt: Float, r: SpaceRenderer, sys: StarSystem) {
+        if ShotMode.index == 6 || ShotMode.index == 7 {
+            updateWorldShot(dt: dt, r: r)
+            return
+        }
         guard ShotMode.index == 4, !shotFrozen else { return }
         defer { updateChaseCamera(dt: dt, look: .zero, zoom: 0, r: r) }
         if shotWarmup < 30 {

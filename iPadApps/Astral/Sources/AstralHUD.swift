@@ -13,8 +13,8 @@ struct AstralRootHUD: View {
             case .title:
                 TitleView(game: game, hud: hud)
             case .none:
-                // The battle screenshot (preset 4) keeps the HUD to show the boss bar and the lock.
-                if !ShotMode.isActive || ShotMode.index == 4 {
+                // The battle and race screenshots (presets 4 and 7) keep the HUD.
+                if !ShotMode.isActive || ShotMode.index == 4 || ShotMode.index == 7 {
                     FlightHUD(game: game, hud: hud)
                 }
             case .station:
@@ -89,6 +89,10 @@ struct FlightHUD: View {
                     BossBar(boss: boss)
                         .transition(.opacity)
                 }
+                if let race = hud.race {
+                    RaceBanner(race: race)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 Spacer()
                 HStack(alignment: .bottom, spacing: 16) {
                     Spacer()
@@ -112,6 +116,7 @@ struct FlightHUD: View {
         .animation(.easeOut(duration: 0.2), value: hud.prompt)
         .animation(.spring(response: 0.28, dampingFraction: 0.6), value: hud.callout)
         .animation(.easeOut(duration: 0.3), value: hud.boss != nil)
+        .animation(.easeOut(duration: 0.3), value: hud.race != nil)
         .animation(.easeOut(duration: 0.2), value: hud.missileWarning)
     }
 
@@ -628,6 +633,8 @@ struct RadarView: View {
         case .loot: return (.yellow, 4)
         case .target: return (Color(red: 1, green: 0.85, blue: 0.4), 10)
         case .rock: return (.gray.opacity(0.7), 4)
+        case .creature: return (Color(red: 0.4, green: 0.95, blue: 0.85), 6)
+        case .ring: return (Color(red: 1, green: 0.78, blue: 0.3), 8)
         }
     }
 }
@@ -740,6 +747,14 @@ struct MarkerView: View {
             Image(systemName: "sparkle").foregroundStyle(color)
         case .mission:
             Image(systemName: "scope").foregroundStyle(color)
+        case .whales:
+            Image(systemName: "water.waves").foregroundStyle(color)
+        case .ring:
+            Image(systemName: "flag.checkered").foregroundStyle(color)
+        case .distress:
+            Image(systemName: "sos").font(.system(size: 18, weight: .bold)).foregroundStyle(color)
+        case .battle:
+            Image(systemName: "burst.fill").foregroundStyle(color)
         default:
             Image(systemName: "square.dashed").foregroundStyle(color)
         }
@@ -755,6 +770,66 @@ struct MarkerView: View {
         case .loot: return .yellow
         case .mission: return .orange
         case .body: return .white
+        case .whales: return Color(red: 0.4, green: 0.95, blue: 0.85)
+        case .ring: return Color(red: 1, green: 0.78, blue: 0.3)
+        case .distress: return Color(red: 1, green: 0.62, blue: 0.2)
+        case .battle: return Color(red: 1, green: 0.42, blue: 0.3)
+        }
+    }
+}
+
+/// The race clock under the top bar: course, time, next ring and the medal still in reach.
+struct RaceBanner: View {
+    let race: RaceInfo
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Image(systemName: "flag.checkered")
+                .font(.title3)
+                .foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(race.name)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.7))
+                Text(race.clock)
+                    .font(.system(size: 30, weight: .semibold, design: .rounded).monospacedDigit())
+            }
+            Rectangle()
+                .fill(.white.opacity(0.2))
+                .frame(width: 1, height: 38)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(race.gate)
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                ProgressView(value: min(max(race.progress, 0), 1))
+                    .tint(tint)
+                    .frame(width: 120)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(race.target)
+                    .font(.caption.weight(.bold).monospacedDigit())
+                    .foregroundStyle(tint)
+                if let best = race.best {
+                    Text(best)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .background(.black.opacity(0.45), in: Capsule())
+        .overlay(Capsule().strokeBorder(tint.opacity(0.6), lineWidth: 1))
+        .foregroundStyle(.white)
+        .accessibilityElement(children: .combine)
+        .allowsHitTesting(false)
+    }
+
+    private var tint: Color {
+        switch race.tier {
+        case 3: return Color(red: 1, green: 0.82, blue: 0.3)
+        case 2: return Color(red: 0.82, green: 0.87, blue: 0.95)
+        case 1: return Color(red: 0.9, green: 0.58, blue: 0.32)
+        default: return Color(red: 1, green: 0.4, blue: 0.35)
         }
     }
 }

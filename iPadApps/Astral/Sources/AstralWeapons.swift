@@ -40,6 +40,7 @@ extension AstralGame {
         streak = 0
         streakTimer = 0
         slowMo = 0
+        world.interrupt()
     }
 
     // MARK: Lock-on

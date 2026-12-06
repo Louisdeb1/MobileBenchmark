@@ -4,7 +4,7 @@ import SwiftUI
 struct StationView: View {
     let game: AstralGame
     @ObservedObject var hud: AstralHUDState
-    @State private var tab = Tab.market
+    @State private var tab: Tab = ShotMode.index == 8 || ShotMode.index == 9 ? .hangar : .market
 
     enum Tab: String, CaseIterable, Identifiable {
         case market = "Marché"
@@ -61,6 +61,8 @@ struct StationView: View {
                         .padding(.bottom, 12)
                     }
                     .scrollIndicators(.hidden)
+                    // Screenshot 9 opens on the paint shop, at the bottom of the hangar.
+                    .defaultScrollAnchor(ShotMode.index == 9 ? .bottom : nil)
                     Button {
                         game.undock()
                     } label: {

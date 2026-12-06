@@ -17,7 +17,7 @@ struct AstralToast: Equatable {
 
 /// A marker drawn over the 3D view (target, hostile, station…), in view points.
 struct HUDMarker: Identifiable, Equatable {
-    enum Kind { case target, hostile, station, gate, relic, loot, mission, body }
+    enum Kind { case target, hostile, station, gate, relic, loot, mission, body, whales, ring, distress, battle }
     var id: String
     var kind: Kind
     var x: CGFloat
@@ -51,12 +51,24 @@ struct AstralCallout: Equatable {
 }
 
 struct RadarDot: Identifiable, Equatable {
-    enum Kind { case hostile, friend, station, loot, target, rock }
+    enum Kind { case hostile, friend, station, loot, target, rock, creature, ring }
     var id: Int
     var kind: Kind
     var x: CGFloat      // -1…1, right
     var y: CGFloat      // -1…1, forward is up
     var above: Bool
+}
+
+/// The clock of a ring race, under the top bar.
+struct RaceInfo: Equatable {
+    var name: String
+    var clock: String
+    var gate: String
+    var target: String
+    /// Medal still in reach: 3 gold, 2 silver, 1 bronze, 0 none.
+    var tier: Int
+    var best: String?
+    var progress: Double
 }
 
 struct PromptInfo: Equatable {
@@ -148,7 +160,7 @@ struct StationInfo: Equatable {
 // MARK: Map
 
 struct MapItem: Identifiable, Equatable {
-    enum Kind { case star, planet, moon, station, gate, relic, mission, hole }
+    enum Kind { case star, planet, moon, station, gate, relic, mission, hole, whales, race }
     var id: String
     var kind: Kind
     var name: String
@@ -160,6 +172,9 @@ struct MapItem: Identifiable, Equatable {
     var navKind: Int
     var navIndex: Int
     var locked: Bool
+    /// Screen offset of the glyph, for things that sit right next to a planet or a station.
+    var nudgeX: Double = 0
+    var nudgeY: Double = 0
 }
 
 struct MapInfo: Equatable {
@@ -213,6 +228,7 @@ final class AstralHUDState: ObservableObject {
     @Published var lockState = 0            // 0 none, 1 acquiring, 2 locked
     @Published var missileWarning = false
     @Published var boss: BossInfo?
+    @Published var race: RaceInfo?
     @Published var callout: AstralCallout?
     @Published var hitMarker: Double = 0
     @Published var killMarker: Double = 0
@@ -294,6 +310,8 @@ struct AstralSave: Codable {
     var fleet: [Int]?           // hulls bought
     var paint: Int?             // index in Livery.all
     var paints: [Int]?          // liveries bought
+    var songs: [Int]?           // whale herds recorded (system * 100 + body)
+    var raceBest: [String: Double]?     // best time per course ("system-station")
 
     static var url: URL? {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("astral-sauvegarde.json")

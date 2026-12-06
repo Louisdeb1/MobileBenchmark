@@ -163,6 +163,7 @@ extension AstralGame {
         player.shield = player.maxShield
         bolts.removeAll()
         missiles.removeAll()
+        world.interrupt()
         lockShip = nil
         lockProgress = 0
         missileWarningActive = false
@@ -489,6 +490,7 @@ extension AstralGame {
             items.append(MapItem(id: "m\(k)", kind: .mission, name: m.title, detail: "\(formatCredits(m.reward))",
                                  x: p.x, z: p.z, radius: 0, color: .orange, navKind: 4, navIndex: k, locked: false))
         }
+        items += worldMapItems()
         let orbits = sys.def.bodies.filter { $0.parent == nil }.map(\.orbit)
         let fwd = player.forward
         var routeTarget: Int?
@@ -511,6 +513,8 @@ extension AstralGame {
         case 2: return "g\(navIndex)"
         case 3: return "relic"
         case 4: return "m\(navIndex)"
+        case 5: return "w\(navIndex)"
+        case 6: return "r\(navIndex)"
         default: return nil
         }
     }
@@ -530,6 +534,7 @@ extension AstralGame {
             set(\.prompt, nil)
             set(\.missileWarning, false)
             set(\.boss, nil)
+            set(\.race, nil)
             return
         }
         let speed = cruiseState == 2 ? cruiseSpeed : player.speed
@@ -552,6 +557,7 @@ extension AstralGame {
         set(\.hitMarker, (Double(hitMarker) * 10).rounded() / 10)
         set(\.killMarker, (Double(killMarker) * 10).rounded() / 10)
         set(\.boss, bossInfo())
+        set(\.race, raceInfo())
 
         let nav = navTarget(sys: sys)
         if let nav {
@@ -622,6 +628,7 @@ extension AstralGame {
             let label = s.leader && s.role != .dreadnought ? s.name : ""
             add("h\(k)", .hostile, s.position, label, health: health, lock: lock, showDistance: !turret, offscreen: !turret)
         }
+        for m in worldMarkers() { add(m.id, m.kind, m.position, m.label, offscreen: m.offscreen) }
         var shown = 0
         for (k, l) in loot.enumerated() where shown < 12 && simd_length(l.position - player.position) < 1500 {
             shown += 1
@@ -650,6 +657,7 @@ extension AstralGame {
             dot(1000 + k, s.faction.hostile(to: .player) ? .hostile : .friend, s.position, clampToEdge: s.faction == .pirate)
         }
         for (k, l) in loot.enumerated() where k < 30 { dot(3000 + k, .loot, l.position, clampToEdge: false) }
+        for b in worldBlips() { dot(b.id, b.kind, b.position, clampToEdge: b.clamp) }
         var rocks = 0
         for (k, a) in field.asteroids.enumerated() where rocks < 40 {
             if simd_length_squared(a.position - player.position) < Double(range * range) {

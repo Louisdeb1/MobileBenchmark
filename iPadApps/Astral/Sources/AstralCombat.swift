@@ -167,6 +167,7 @@ extension AstralGame {
         let rel = tgt.position - s.position
         let d = simd_length(rel)
         let dir = f3(rel / max(d, 1))
+        considerPirateMissile(s, target: t, distance: d, direction: dir, dt: dt)
         if s.state == .evade {
             fly(s, toward: f3(s.goal - s.position), throttle: 1, dt: dt)
             if simd_length(s.goal - s.position) < 250 || d > 1700 { s.state = .attack }
@@ -341,6 +342,7 @@ extension AstralGame {
         if byPlayer && s.faction.hostile(to: .player) { registerKill(s) }
         guard s.faction == .pirate else { return }
         if byPlayer && s.role != .turret { save.kills += 1 }
+        eventKill(s, byPlayer: byPlayer)
         if s.role != .turret {
             let capital = s.role == .dreadnought
             for _ in 0..<(capital ? 6 : 1) {
@@ -521,6 +523,9 @@ extension AstralGame {
             s.leader = isLeader
             s.missionID = missionID
             s.state = .attack
+            // Leaders carry missiles; in the rougher systems some wingmen do too.
+            s.missileRack = isLeader ? 3 : (sys.def.pirates >= 2 && Float.random(in: 0...1) < 0.35 ? 1 : 0)
+            s.weaponTimer = Float.random(in: 5...9)
             s.timer = Float(k) * 0.1
             npcs.append(s)
         }
